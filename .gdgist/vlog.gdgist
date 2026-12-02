@@ -1,0 +1,7 @@
+@name:        vlog
+@extends_class: Node
++-+ CODE +-+
+VoidraLog.info("CATEGORY", "event_name", {
+	"frame": Engine.get_process_frames(),
+	"value": 0.0,
+})

@@ -1,0 +1,8 @@
+@name:        flash
++-+ CODE +-+
+# const IMPACT_FLASH_SCRIPT = preload("res://scripts/gameplay/impact_flash.gd")
+var flash := IMPACT_FLASH_SCRIPT.new()
+var main := get_node_or_null("/root/Main")
+if main != null:
+	main.add_child(flash)
+	flash.call("setup", at, dir, Color(1.0, 0.52, 0.16), 18)

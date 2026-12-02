@@ -1,0 +1,39 @@
+# Godot
+.godot/
+.import/
+export/
+*.import
+
+# Builds
+build/
+dist/
+*.zip
+*.exe
+*.AppImage
+*.dmg
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Modelos e binários grandes (HDDs)
+*.gguf
+*.safetensors
+*.bin
+
+# IDE
+.vscode/
+.idea/
+
+# Logs e temporários
+logs/
+*.log
+/tmp/
+
+# Worktree/cópia local aninhada
+Voidra-gdd-worktree/
+
+# Assets fonte grandes (não referenciados em runtime)
+assets/models/Asteroid/Asteroid_pack_small/
+assets/models/Asteroid/glb/
+assets/models/space_ship/

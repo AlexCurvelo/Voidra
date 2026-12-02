@@ -1,0 +1,76 @@
+shader_type spatial;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx, depth_draw_opaque;
+
+// Curvatura visual do cinturão (relativa à câmera). A física/jogabilidade
+// permanece reta no eixo Z; apenas os vértices decorativos são dobrados.
+global uniform float belt_curve_x = 0.0;
+global uniform float belt_curve_start = 40.0;
+
+uniform vec4 albedo : source_color = vec4(0.42, 0.42, 0.45, 1.0);
+uniform float roughness : hint_range(0.0, 1.0) = 0.9;
+uniform float metallic : hint_range(0.0, 1.0) = 0.0;
+uniform float rim_strength : hint_range(0.0, 2.0) = 0.18;
+uniform vec4 rim_color : source_color = vec4(0.55, 0.65, 0.85, 1.0);
+uniform float emission_strength : hint_range(0.0, 2.0) = 0.0;
+uniform vec4 emission_color : source_color = vec4(0.2, 0.25, 0.35, 1.0);
+uniform bool enable_tumble = true;
+uniform float tumble_strength : hint_range(0.0, 4.0) = 1.0;
+uniform float fade_end = 520.0;
+
+varying float v_depth;
+
+mat3 rot_x(float a) {
+	float c = cos(a);
+	float s = sin(a);
+	return mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, c, -s), vec3(0.0, s, c));
+}
+
+mat3 rot_y(float a) {
+	float c = cos(a);
+	float s = sin(a);
+	return mat3(vec3(c, 0.0, s), vec3(0.0, 1.0, 0.0), vec3(-s, 0.0, c));
+}
+
+mat3 rot_z(float a) {
+	float c = cos(a);
+	float s = sin(a);
+	return mat3(vec3(c, -s, 0.0), vec3(s, c, 0.0), vec3(0.0, 0.0, 1.0));
+}
+
+void vertex() {
+	vec3 v = VERTEX;
+	vec3 n = NORMAL;
+
+	if (enable_tumble) {
+		// INSTANCE_CUSTOM: x=phase, y=rot_speed_x, z=rot_speed_y, w=rot_speed_z
+		vec4 ic = INSTANCE_CUSTOM;
+		float t = TIME * tumble_strength;
+		mat3 r = rot_y(t * ic.z + ic.x * 1.7) * rot_x(t * ic.y + ic.x) * rot_z(t * ic.w + ic.x * 0.7);
+		v = r * v;
+		n = r * n;
+	}
+
+	vec4 vp = MODELVIEW_MATRIX * vec4(v, 1.0);
+	float dz = max(-vp.z - belt_curve_start, 0.0);
+	// Curva quadrática horizontal: visual apenas, sem alterar física.
+	vp.x += dz * dz * belt_curve_x;
+	// Leve queda no horizonte para dar profundidade.
+	vp.y -= dz * dz * abs(belt_curve_x) * 0.15;
+
+	mat4 inv_modelview = inverse(MODELVIEW_MATRIX);
+	VERTEX = (inv_modelview * vp).xyz;
+	NORMAL = normalize(mat3(inv_modelview) * (mat3(MODELVIEW_MATRIX) * n));
+	v_depth = -vp.z;
+}
+
+void fragment() {
+	ALBEDO = albedo.rgb;
+	ROUGHNESS = roughness;
+	METALLIC = metallic;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	EMISSION = emission_color.rgb * emission_strength + rim_color.rgb * rim * rim_strength;
+	// Corte distante barato; fog do ambiente faz o resto.
+	if (v_depth > fade_end) {
+		discard;
+	}
+}

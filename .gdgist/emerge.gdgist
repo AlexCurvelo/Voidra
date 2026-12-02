@@ -1,0 +1,6 @@
+@name:        emerge
++-+ CODE +-+
+# No obstáculo, ao nascer:
+begin_emerge(material, spawn_emerge_seconds)
+# No controller (roda mesmo com o obstáculo hibernado/LOD):
+obstacle.update_emerge(delta)

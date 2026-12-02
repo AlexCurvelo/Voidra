@@ -1,0 +1,7 @@
+@name:        tier
++-+ CODE +-+
+var tier: Dictionary = SPAWN_TIERS[tier_index]
+var parts: int = int(tier["parts_min"])
+parts += randi() % (int(tier["parts_max"]) - parts + 1)
+var scale_min: float = float(tier["scale_min"])
+var scale_max: float = float(tier["scale_max"])
