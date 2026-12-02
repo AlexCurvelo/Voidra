@@ -1,0 +1,8 @@
+@name:        meteor
++-+ CODE +-+
+# Spawn de meteoro pelo spawner separado (não mexe nos 6 tiers):
+var info := spawn_meteor_ahead(distance, "errante")
+var state := meteor_state()
+# TCP: {"cmd":"spawn_meteor","distance":1000,"variant":"mineral"}
+# Tiros comuns lascam; terceiro tiro / carga explode em cone.
+# TCP: {"cmd":"fire_charged"} derruba o meteoro num tiro (asteroide unchanged).

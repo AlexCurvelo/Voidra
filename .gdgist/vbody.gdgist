@@ -1,0 +1,11 @@
+@name:        vbody
++-+ CODE +-+
+var body := BodyProperties.new()
+body.scale = 1.0
+body.density = 10.0
+body.rigidity = 0.6
+body.fragility = 2000.0
+body.parts = 8
+body.part_sizes = [0.59, 0.61, 0.53, 0.57, 0.60, 0.55, 0.52, 0.58]
+body.calibrate_part_volume()
+var mass := body.density * body.volume() * body.part_volume_sum()

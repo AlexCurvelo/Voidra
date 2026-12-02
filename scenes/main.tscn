@@ -1,0 +1,74 @@
+[gd_scene format=3 uid="uid://bedkji0rtooek"]
+
+[ext_resource type="Script" uid="uid://1vyxxftx8ny3" path="res://scripts/vehicle/vehicle_controller.gd" id="1_o5qli"]
+[ext_resource type="Script" uid="uid://dnrgk5lpbwaj3" path="res://scripts/ai/ai_controller.gd" id="2_ai01"]
+[ext_resource type="Script" uid="uid://ks770dbn6hyk" path="res://scripts/flight/voidra_flight_hub.gd" id="5_flight01"]
+[ext_resource type="Shader" uid="uid://bol5p6410r3w6" path="res://assets/sky/SkyStar.gdshader" id="6_sky01"]
+[ext_resource type="PackedScene" uid="uid://cpq4l65ohrmg1" path="res://scenes/player/ship.tscn" id="7_tipki"]
+[ext_resource type="PackedScene" uid="uid://dig0nd7a0m15m" path="res://scenes/ui/hud_overlay.tscn" id="8_85g3d"]
+[ext_resource type="Script" uid="uid://7hmwe67wujev" path="res://scripts/gameplay/spawner_asteroides.gd" id="8_spawn_ast"]
+[ext_resource type="Script" uid="uid://2x51xgnio145" path="res://scripts/gameplay/spawner_meteoros.gd" id="9_spawn_met"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky01"]
+shader = ExtResource("6_sky01")
+shader_parameter/space_color = Color(0.001, 0.0005, 0.01, 1)
+shader_parameter/space_blue = Color(0.004, 0.002, 0.025, 1)
+shader_parameter/star_brightness = 2.3
+shader_parameter/twinkle_speed = 0.8
+shader_parameter/star_movement = 0.0008
+shader_parameter/star_size_scale = 0.6
+shader_parameter/bright_size_scale = 0.7
+shader_parameter/bright_star_brightness = 4.0
+shader_parameter/speed_lines = 0.0
+shader_parameter/speed_line_stretch = 9.0
+
+[sub_resource type="Sky" id="Sky_sky01"]
+sky_material = SubResource("ShaderMaterial_sky01")
+
+[sub_resource type="Environment" id="Environment_sugp2"]
+background_mode = 2
+sky = SubResource("Sky_sky01")
+ambient_light_color = Color(0.5, 0.5, 0.6, 1)
+ambient_light_energy = 1.5
+glow_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.004, 0.007, 0.018, 1)
+fog_density = 0.0018
+fog_sky_affect = 0.0
+
+[node name="Main" type="Node3D" unique_id=41378049]
+
+[node name="SpawnerAsteroides" type="Node" parent="." unique_id=123456781]
+script = ExtResource("8_spawn_ast")
+
+[node name="SpawnerMeteoros" type="Node" parent="." unique_id=123456782]
+script = ExtResource("9_spawn_met")
+
+[node name="Track" type="Path3D" parent="." unique_id=1032756786]
+
+[node name="Follower" type="PathFollow3D" parent="Track" unique_id=736563536]
+script = ExtResource("1_o5qli")
+hud = NodePath("HUD")
+
+[node name="AIController" type="Node" parent="Track/Follower" unique_id=999999999]
+script = ExtResource("2_ai01")
+
+[node name="FlightHub" type="Node3D" parent="Track/Follower" unique_id=555555555]
+script = ExtResource("5_flight01")
+
+[node name="HUD" parent="Track/Follower" unique_id=1562258287 instance=ExtResource("8_85g3d")]
+unique_name_in_owner = true
+
+[node name="Ship" parent="Track/Follower" unique_id=788509536 instance=ExtResource("7_tipki")]
+unique_name_in_owner = true
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=15007505]
+light_energy = 3.0
+
+[node name="FillLight" type="OmniLight3D" parent="." unique_id=666666666]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+light_energy = 5.0
+omni_range = 50.0
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2097427980]
+environment = SubResource("Environment_sugp2")

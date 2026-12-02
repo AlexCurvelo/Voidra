@@ -1,0 +1,6 @@
+@name:        tcpcmd
++-+ CODE +-+
+	"meu_comando":
+		var value := float(cmd.get("value", 0.0))
+		VoidraLog.info("TCP", "meu_comando", {"peer": peer_idx, "value": value})
+		_send_response(peer_idx, {"ok": true, "value": value})

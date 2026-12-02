@@ -1,0 +1,205 @@
+[gd_scene format=3 uid="uid://dig0nd7a0m15m"]
+
+[ext_resource type="Script" uid="uid://dg5ye6yldilrx" path="res://scripts/ui/hud_overlay.gd" id="1_q1edv"]
+[ext_resource type="Script" uid="uid://brst62xfa8fye" path="res://scripts/ui/hud_minimap.gd" id="2_1c5h3"]
+[ext_resource type="Texture2D" uid="uid://cnqc5lkplu0kx" path="res://scenes/ui/hud_vignette_gradient.tres" id="2_f55m4"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_f55m4"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.02, 0.04, 0.08, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.85, 1, 0.7)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_veb3u"]
+bg_color = Color(0.02, 0.04, 0.08, 0.7)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.85, 1, 0.5)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_o1a08"]
+bg_color = Color(0.2, 0.85, 1, 0.8)
+
+[node name="HUD" type="CanvasLayer" unique_id=1562258287]
+layer = 15
+script = ExtResource("1_q1edv")
+
+[node name="OverlayRoot" type="Control" parent="." unique_id=1536376439]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Vignette" type="TextureRect" parent="OverlayRoot" unique_id=1539318136]
+unique_name_in_owner = true
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("2_f55m4")
+expand_mode = 1
+
+[node name="StatsPanel" type="PanelContainer" parent="OverlayRoot" unique_id=362591743]
+layout_mode = 0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -266.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 40.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_f55m4")
+
+[node name="Stats" type="VBoxContainer" parent="OverlayRoot/StatsPanel" unique_id=396175644]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Head" type="HBoxContainer" parent="OverlayRoot/StatsPanel/Stats" unique_id=1201972148]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Gem" type="ColorRect" parent="OverlayRoot/StatsPanel/Stats/Head" unique_id=1421996404]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.2, 1, 0.35, 1)
+
+[node name="Mult" type="Label" parent="OverlayRoot/StatsPanel/Stats/Head" unique_id=1807910319]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "MULT ×1"
+
+[node name="Stage" type="Label" parent="OverlayRoot/StatsPanel/Stats/Head" unique_id=1737329300]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "STAGE 01 / 05"
+
+[node name="Speed" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=1332864327]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "SPEED   0.0"
+
+[node name="MaxSpeed" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=1365217317]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "MAX     0.0"
+
+[node name="Dist" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=811016720]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "DIST      0.0 m"
+
+[node name="Run" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=1898351274]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "RUN   00:00"
+
+[node name="Score" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=785092226]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "SCORE 000000"
+
+[node name="Collision" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=257348449]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.55, 0.45, 1)
+theme_override_font_sizes/font_size = 12
+text = "COLLISION 000 / 100"
+
+[node name="Danger" type="Label" parent="OverlayRoot/StatsPanel/Stats" unique_id=2026889490]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.6, 0.2, 1)
+theme_override_font_sizes/font_size = 12
+text = "DANGER 000"
+
+[node name="Progress" type="ProgressBar" parent="OverlayRoot" unique_id=1835420032]
+unique_name_in_owner = true
+layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -250.0
+offset_top = 20.0
+offset_right = 250.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_veb3u")
+theme_override_styles/fill = SubResource("StyleBoxFlat_o1a08")
+max_value = 500.0
+show_percentage = false
+
+[node name="Minimap" type="Control" parent="OverlayRoot" unique_id=618523890]
+unique_name_in_owner = true
+anchors_preset = 0
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -236.0
+offset_top = -236.0
+offset_right = -16.0
+offset_bottom = -16.0
+mouse_filter = 2
+script = ExtResource("2_1c5h3")
+
+[node name="Maneuvers" type="VBoxContainer" parent="OverlayRoot" unique_id=4272305]
+unique_name_in_owner = true
+layout_mode = 0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -196.0
+offset_right = 360.0
+offset_bottom = -16.0
+theme_override_constants/separation = 2
+alignment = 2
+
+[node name="Status" type="Label" parent="OverlayRoot" unique_id=1318958246]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -20.0
+offset_right = 150.0
+offset_bottom = 20.0
+theme_override_colors/font_color = Color(1, 0.9, 0.85, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.95)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 32
+text = "REINICIANDO"
+horizontal_alignment = 1
