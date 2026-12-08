@@ -46,7 +46,7 @@ func spawn_impact_flash(at: Vector3, dir: Vector3, tint: Color, count: int) -> v
 			"pool": _impact_flash_pool.size(), "cap": IMPACT_FLASH_POOL_CAPACITY
 		})
 	if flash.get_parent() == null:
-		main.add_child(flash)
+		c.call("attach_to_scene", flash, main)
 	flash.call("setup", at, dir, tint, count, 14.0, Callable(self, "_recycle_impact_flash"))
 
 
@@ -135,7 +135,7 @@ func spawn_debris(body: BodyProperties, at: Vector3, vel: Vector3, omega: Vector
 				"active": get_tree().get_nodes_in_group("debris").size()
 			})
 		if debris.get_parent() == null:
-			main_node.add_child(debris)
+			c.call("attach_to_scene", debris, main_node)
 		debris.global_position = at + spread * body.collision_radius() * 0.35
 		var debris_mesh: Mesh = c._fragment_meshes[randi() % c._fragment_meshes.size()] \
 			if not c._fragment_meshes.is_empty() else null

@@ -1,23 +1,27 @@
 ## Host hibrido: modulos Simplified Flight Simulation dentro do Voidra.
 ## Mantem PathFollow3D, faixas 3x3, spawn por frustum e collision meter.
 ## O Addon fornece apenas propulsao (Engine) e entradas de direcao (Steering).
+##
+## Os modulos sao nos da cena (FlightEngine/FlightSteering, declarados no editor
+## com PowerFactor/FuelRate/SteeringType/UsesEnergy no Inspector); este script
+## so cobre o contrato de init do addon e a ordem de processamento.
 extends Node3D
 class_name VoidraFlightHub
-
-const ENGINE_SCRIPT = preload("res://addons/simplified_flightsim/aircraft_modules/Engine/Engine.gd")
-const STEERING_SCRIPT = preload("res://addons/simplified_flightsim/aircraft_modules/Steering/Steering.gd")
 
 const SOURCE_ENGINE := 0
 const SOURCE_STEERING := 1
 
-@export var engine_power_factor: float = 20.0
+## Potência inicial do motor.
 @export var initial_power: float = 1.0
+## Velocidade mínima como proporção do cruzeiro.
 @export var min_speed_ratio: float = 0.35
-@export var lane_spring: float = 180.0  # responde rápido o bastante para igualar a propulsão no boost
+## Força da “mola” que puxa a nave para a faixa.
+@export var lane_spring: float = 180.0
+## Amortecimento do movimento lateral (menos balanço).
 @export var lane_damping: float = 16.0
 
-var engine: AircraftModule_Engine = null
-var steering: AircraftModule_Steering = null
+@onready var engine: AircraftModule_Engine = %FlightEngine as AircraftModule_Engine
+@onready var steering: AircraftModule_Steering = %FlightSteering as AircraftModule_Steering
 
 var _engine_force_local: Vector3 = Vector3.ZERO
 var _source: int = SOURCE_ENGINE
@@ -25,17 +29,12 @@ var _source: int = SOURCE_ENGINE
 func _ready() -> void:
 	# O addon usa -Z como frente; a pista do Voidra avanca em +Z.
 	rotation.y = PI
-	engine = ENGINE_SCRIPT.new()
-	engine.name = "FlightEngine"
-	engine.PowerFactor = engine_power_factor
-	engine.FuelRate = 0.0
-	add_child(engine)
-
-	steering = STEERING_SCRIPT.new()
-	steering.name = "FlightSteering"
-	steering.SteeringType = AircraftModule_Steering.SteeringTypes.THRUSTED
-	steering.UsesEnergy = false
-	add_child(steering)
+	if engine == null or steering == null:
+		VoidraLog.warn("FLIGHT", "flight_modules_missing", {
+			"engine": engine != null, "steering": steering != null,
+			"fallback": "constant_speed"
+		})
+		return
 
 	# Contrato do addon: setup() apos os filhos existirem, antes de processar.
 	engine.setup(self)
@@ -50,6 +49,7 @@ func _ready() -> void:
 	VoidraLog.info("FLIGHT", "flight_hub_ready", {
 		"source": "Simplified Flight Simulation v1.0.1 (subset MIT)",
 		"engine_power": engine.current_power,
+		"engine_power_factor": engine.PowerFactor,
 		"steering": "THRUSTED",
 		"min_speed_ratio": min_speed_ratio
 	})
@@ -74,9 +74,9 @@ func apply_force(force: Vector3, _offset: Vector3) -> void:
 		_engine_force_local += global_transform.basis.inverse() * force
 
 func thrust_ratio() -> float:
-	if not engine or engine_power_factor <= 0.0:
+	if not engine or engine.PowerFactor <= 0.0:
 		return 0.0
-	return clampf(maxf(0.0, -_engine_force_local.z) / engine_power_factor, 0.0, 1.0)
+	return clampf(maxf(0.0, -_engine_force_local.z) / engine.PowerFactor, 0.0, 1.0)
 
 func steer_axes() -> Vector2:
 	# x = lateral (yaw / move_left-right), y = vertical (pitch / up-down).

@@ -3,43 +3,53 @@
 [ext_resource type="Script" uid="uid://1vyxxftx8ny3" path="res://scripts/vehicle/vehicle_controller.gd" id="1_o5qli"]
 [ext_resource type="Script" uid="uid://dnrgk5lpbwaj3" path="res://scripts/ai/ai_controller.gd" id="2_ai01"]
 [ext_resource type="Script" uid="uid://ks770dbn6hyk" path="res://scripts/flight/voidra_flight_hub.gd" id="5_flight01"]
-[ext_resource type="Shader" uid="uid://bol5p6410r3w6" path="res://assets/sky/SkyStar.gdshader" id="6_sky01"]
+[ext_resource type="Script" uid="uid://dssd2qilpq5xv" path="res://addons/simplified_flightsim/aircraft_modules/Engine/Engine.gd" id="6_choun"]
 [ext_resource type="PackedScene" uid="uid://cpq4l65ohrmg1" path="res://scenes/player/ship.tscn" id="7_tipki"]
+[ext_resource type="Script" uid="uid://c3f0vxvb4h0jv" path="res://addons/simplified_flightsim/aircraft_modules/Steering/Steering.gd" id="7_ya4ey"]
 [ext_resource type="PackedScene" uid="uid://dig0nd7a0m15m" path="res://scenes/ui/hud_overlay.tscn" id="8_85g3d"]
-[ext_resource type="Script" uid="uid://7hmwe67wujev" path="res://scripts/gameplay/spawner_asteroides.gd" id="8_spawn_ast"]
 [ext_resource type="Script" uid="uid://2x51xgnio145" path="res://scripts/gameplay/spawner_meteoros.gd" id="9_spawn_met"]
+[ext_resource type="Script" uid="uid://dm6wgg0g12nt6" path="res://scripts/gameplay/run_state_system.gd" id="10_yc10j"]
+[ext_resource type="Script" uid="uid://ckjp65i7j4vrx" path="res://scripts/gameplay/score_system.gd" id="11_jscy8"]
+[ext_resource type="Script" uid="uid://dgnodxsd3cfvc" path="res://scripts/gameplay/flight_control_system.gd" id="12_pm3ni"]
+[ext_resource type="Script" uid="uid://yyb7aup75xhi" path="res://scripts/gameplay/movement_system.gd" id="13_y6deb"]
+[ext_resource type="Script" uid="uid://dgb8t8t72ig0j" path="res://scripts/gameplay/danger_tier_system.gd" id="14_og1vs"]
+[ext_resource type="Script" uid="uid://gesgrf8os80p" path="res://scripts/gameplay/world_flow_system.gd" id="15_2wyq8"]
+[ext_resource type="Script" uid="uid://gnd3pb6bjkt8" path="res://scripts/gameplay/spawn_template_system.gd" id="16_vxglm"]
+[ext_resource type="Script" uid="uid://dfdq6d5xvuirp" path="res://scripts/gameplay/lethal_perimeter_system.gd" id="17_2f3dj"]
+[ext_resource type="Script" uid="uid://bhuj50g0gpp8f" path="res://scripts/gameplay/impact_system.gd" id="18_yq6so"]
+[ext_resource type="Script" uid="uid://cluvws3f4e6dn" path="res://scripts/gameplay/collision_system.gd" id="19_fv21b"]
+[ext_resource type="Script" uid="uid://bnsppc7gepu84" path="res://scripts/gameplay/weapon_system.gd" id="20_tel4y"]
+[ext_resource type="Shader" uid="uid://5rit5x3n722s" path="res://shaders/space_sky.gdshader" id="20_yc10j"]
+[ext_resource type="PackedScene" uid="uid://b0nt4n13a6448" path="res://addons/starlight/Stars.tscn" id="22_jscy8"]
+[ext_resource type="PackedScene" uid="uid://c1fw0dde572ky" path="res://scenes/ui/radial_blur.tscn" id="23_pm3ni"]
+[ext_resource type="Script" uid="uid://dg7plg3wnxo30" path="res://addons/starlight/StarGenerator.gd" id="23_y6deb"]
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky01"]
-shader = ExtResource("6_sky01")
-shader_parameter/space_color = Color(0.001, 0.0005, 0.01, 1)
-shader_parameter/space_blue = Color(0.004, 0.002, 0.025, 1)
-shader_parameter/star_brightness = 2.3
-shader_parameter/twinkle_speed = 0.8
-shader_parameter/star_movement = 0.0008
-shader_parameter/star_size_scale = 0.6
-shader_parameter/bright_size_scale = 0.7
-shader_parameter/bright_star_brightness = 4.0
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ce8b8"]
+shader = ExtResource("20_yc10j")
+shader_parameter/sky_color = Color(0.005, 0.008, 0.02, 1)
+shader_parameter/star_density = 1.0
+shader_parameter/star_brightness = 2.5
+shader_parameter/star_threshold = 0.97
+shader_parameter/star_size = 0.02
 shader_parameter/speed_lines = 0.0
-shader_parameter/speed_line_stretch = 9.0
+shader_parameter/speed_line_stretch = 0.0
 
-[sub_resource type="Sky" id="Sky_sky01"]
-sky_material = SubResource("ShaderMaterial_sky01")
+[sub_resource type="Sky" id="Sky_sf4xi"]
+sky_material = SubResource("ShaderMaterial_ce8b8")
 
-[sub_resource type="Environment" id="Environment_sugp2"]
+[sub_resource type="Environment" id="Environment_jscy8"]
 background_mode = 2
-sky = SubResource("Sky_sky01")
+sky = SubResource("Sky_sf4xi")
+ambient_light_source = 2
 ambient_light_color = Color(0.5, 0.5, 0.6, 1)
-ambient_light_energy = 1.5
-glow_enabled = true
+reflected_light_source = 2
+glow_hdr_scale = 1.0
 fog_enabled = true
 fog_light_color = Color(0.004, 0.007, 0.018, 1)
-fog_density = 0.0018
+fog_density = 0.001
 fog_sky_affect = 0.0
 
 [node name="Main" type="Node3D" unique_id=41378049]
-
-[node name="SpawnerAsteroides" type="Node" parent="." unique_id=123456781]
-script = ExtResource("8_spawn_ast")
 
 [node name="SpawnerMeteoros" type="Node" parent="." unique_id=123456782]
 script = ExtResource("9_spawn_met")
@@ -48,19 +58,90 @@ script = ExtResource("9_spawn_met")
 
 [node name="Follower" type="PathFollow3D" parent="Track" unique_id=736563536]
 script = ExtResource("1_o5qli")
-hud = NodePath("HUD")
+speed = 20.0
+cruise_power = 2.0
+boost_speed_ratio = 30.0
+accel_time = 1.0
+turbo_max_multiplier = 60.0
+turbo_cooldown = 3.0
+grid_columns = 180
+grid_rows = 180
+checkpoint_interval = 1000.0
+ricochet_lateral_cap = 100.0
+shake_per_energy = 3.0
+fragment_spawn_min = 1
 
 [node name="AIController" type="Node" parent="Track/Follower" unique_id=999999999]
 script = ExtResource("2_ai01")
 
 [node name="FlightHub" type="Node3D" parent="Track/Follower" unique_id=555555555]
 script = ExtResource("5_flight01")
+initial_power = 3.0
+
+[node name="FlightEngine" type="Node3D" parent="Track/Follower/FlightHub" unique_id=1613602735]
+unique_name_in_owner = true
+script = ExtResource("6_choun")
+FuelRate = 0.0
+ProcessPhysics = true
+ModuleType = "engine"
+UsesEnergy = true
+
+[node name="FlightSteering" type="Node" parent="Track/Follower/FlightHub" unique_id=911323677]
+unique_name_in_owner = true
+script = ExtResource("7_ya4ey")
+SteeringType = 1
+ProcessPhysics = true
+ModuleType = "steering"
 
 [node name="HUD" parent="Track/Follower" unique_id=1562258287 instance=ExtResource("8_85g3d")]
 unique_name_in_owner = true
 
 [node name="Ship" parent="Track/Follower" unique_id=788509536 instance=ExtResource("7_tipki")]
 unique_name_in_owner = true
+
+[node name="RunStateSystem" type="Node" parent="Track/Follower" unique_id=1622307944]
+unique_name_in_owner = true
+script = ExtResource("10_yc10j")
+
+[node name="ScoreSystem" type="Node" parent="Track/Follower" unique_id=487118300]
+unique_name_in_owner = true
+script = ExtResource("11_jscy8")
+
+[node name="FlightControlSystem" type="Node" parent="Track/Follower" unique_id=774128304]
+unique_name_in_owner = true
+script = ExtResource("12_pm3ni")
+
+[node name="MovementSystem" type="Node" parent="Track/Follower" unique_id=1989610480]
+unique_name_in_owner = true
+script = ExtResource("13_y6deb")
+
+[node name="DangerTierSystem" type="Node" parent="Track/Follower" unique_id=1864199505]
+unique_name_in_owner = true
+script = ExtResource("14_og1vs")
+
+[node name="WorldFlowSystem" type="Node" parent="Track/Follower" unique_id=1665500154]
+unique_name_in_owner = true
+script = ExtResource("15_2wyq8")
+
+[node name="SpawnTemplateSystem" type="Node" parent="Track/Follower" unique_id=1785575782]
+unique_name_in_owner = true
+script = ExtResource("16_vxglm")
+
+[node name="LethalPerimeterSystem" type="Node" parent="Track/Follower" unique_id=1780096602]
+unique_name_in_owner = true
+script = ExtResource("17_2f3dj")
+
+[node name="ImpactSystem" type="Node" parent="Track/Follower" unique_id=353736505]
+unique_name_in_owner = true
+script = ExtResource("18_yq6so")
+
+[node name="CollisionSystem" type="Node" parent="Track/Follower" unique_id=1071759138]
+unique_name_in_owner = true
+script = ExtResource("19_fv21b")
+
+[node name="WeaponSystem" type="Node" parent="Track/Follower" unique_id=1683629224]
+unique_name_in_owner = true
+script = ExtResource("20_tel4y")
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=15007505]
 light_energy = 3.0
@@ -71,4 +152,14 @@ light_energy = 5.0
 omni_range = 50.0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2097427980]
-environment = SubResource("Environment_sugp2")
+environment = SubResource("Environment_jscy8")
+
+[node name="RadialBlurLayer" parent="." unique_id=111302932 instance=ExtResource("23_pm3ni")]
+
+[node name="Stars" parent="." unique_id=2064331157 instance=ExtResource("22_jscy8")]
+transform = Transform3D(5.4972334, 0, 0, 0, 4.6514206, 0, 0, 0, 1, -0.074487686, 0.15516376, 0)
+script = ExtResource("23_y6deb")
+size = 5000.0
+star_count = 1000000
+rng_seed = 1234
+generate_at_origin = false

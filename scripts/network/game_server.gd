@@ -19,6 +19,10 @@ var _peers: Array[StreamPeerTCP] = []
 var _buffers: Array[String] = []
 
 func _ready() -> void:
+	# Só em debug/editor (não em export release).
+	if not OS.is_debug_build():
+		set_process(false)
+		return
 	_server = TCPServer.new()
 	var err := _server.listen(PORT)
 	if err != OK:
@@ -152,13 +156,6 @@ func _handle_command(peer_idx: int, line: String) -> void:
 					"weapon": vc.call("weapon_state") if vc.has_method("weapon_state") else {}})
 			else:
 				_send_response(peer_idx, {"error": "vehicle controller not found"})
-		"spawn_monster":
-			var vc := _get_vehicle_controller()
-			if vc and vc.has_method("spawn_monster_ahead"):
-				_send_response(peer_idx, {"ok": true,
-					"monster": vc.call("spawn_monster_ahead", float(cmd.get("distance", 1200.0)))})
-			else:
-				_send_response(peer_idx, {"error": "vehicle controller not found"})
 		"force_collision":
 			var vc := _get_vehicle_controller()
 			if vc and vc.has_method("force_collision_ahead"):
@@ -260,9 +257,9 @@ func _get_state() -> Dictionary:
 		"timer": 0.0,
 		"score": 0,
 		"progress": 0.0,
-		"lane_x": 17,
-		"lane_y": 17,
-		"grid": [36, 36],
+		"lane_x": 47,
+		"lane_y": 47,
+		"grid": [96, 96],
 		"ai_enabled": false,
 		"flight": {"speed": 0.0, "power": 1.0, "axes": [0.0, 0.0],
 			"boost": false, "brake": false, "speed_ratio": 1.0, "target_power": 1.0,
@@ -316,7 +313,7 @@ func _get_state() -> Dictionary:
 		if ship_body and ship_body.has_method("to_dict"):
 			state["physics"] = {
 				"ship_body": ship_body.call("to_dict"),
-				"max_impact_jolt": vc.max_impact_jolt if "max_impact_jolt" in vc else 30.0,
+				"max_impact_jolt": vc.ricochet_lateral_cap if "ricochet_lateral_cap" in vc else 60.0,
 				"ricochet_lateral_cap": vc.ricochet_lateral_cap if "ricochet_lateral_cap" in vc else 60.0,
 				"last_impact": vc._last_impact if "_last_impact" in vc else {},
 				"last_obstacle_collision": vc._last_obstacle_collision if "_last_obstacle_collision" in vc else {},

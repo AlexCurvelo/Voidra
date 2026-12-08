@@ -1,13 +1,15 @@
 extends Obstacle
 class_name Meteor
-## Meteoro: ameaça balística da categoria nova (separada dos 6 tiers de asteroides).
+## Meteoro: ameaça balística da categoria nova (separada dos 8 tiers de asteroides).
 ## Herda toda a física de Obstacle (sem arrasto, colisão, desmembramento), mas
 ## adiciona rastro de plasma e identidade de meteoro para HUD/arma/telemetria.
 
 const TRAIL_LENGTH := 4.6
 
 var kind: String = "meteor"
-@export var variant: String = "errante"  # errante | chuva | mineral
+## Tipo do meteoro (errante, chuva, mineral).
+@export var variant: String = "errante"
+## Multiplicador de velocidade do meteoro.
 @export var speed_multiplier: float = 3.0
 ## Tiros comuns lascam; só o núcleo/carga derruba. 3 lascas → explosão.
 var meteor_armor: int = 3

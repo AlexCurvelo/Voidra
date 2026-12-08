@@ -1,18 +1,30 @@
 # Skills do projeto — índice
 
-> Limite: **6 skills**. Criar o específico, adaptar o genérico, nunca instalar em massa.
+> Limite: **4 skills ativas** (compactado em 2026-12-04; redundâncias eliminadas).
 > Toda skill externa precisa de origem, commit e licença registrados aqui.
+>
+> **Compactação 2026-12-04:** 10 skills ativas reduzidas a 4 por fusão de gatilhos redundantes. As skills fundidas
+> permanecem instaladas, mas deixam de ser listadas como ativas (desativar via `metadata.opencode.autoinvoke: false`
+> nas globais, se desejado).
+> **Ausente 2026-12-04:** o `AGENTS.md` citava a skill global `godot-visual-first`, que **não existe** em nenhum
+> dos dois escopos; a menção foi trocada por `devgame`.
+> **Tradução 2026-12-03:** o campo `description` (o gatilho) das 3 `blender-*` está em pt-BR, editado no local;
+> o corpo do `SKILL.md` segue em inglês. Isso diverge do upstream: atualizar o pacote sobrescreve a tradução.
 
-## Inventário
+## Inventário (4 ativas)
 
 | ID | Escopo | Status | Origem / licença | Dispara quando |
 |---|---|---|---|---|
-| `ia-local` | global | ativa | própria | modelo local, KoboldCpp, VRAM, tok/s |
-| `vibecoding-hibrido` | global | ativa | própria | escolher local × nuvem, tamanho da tarefa |
-| `devgame` | projeto | ativa | própria | Godot, Blender, cena, playtest |
+| `ia-local` | global | ativa | própria | modelo local, KoboldCpp, VRAM, tok/s, escolha local×nuvem, simplicidade (absorve `vibecoding-hibrido` e `otimizacao-por-simplicidade`) |
+| `devgame` | projeto | ativa | própria | Godot, Blender, cena, playtest, mecânica, game feel, dano, spawn (absorve `game-designer-mode`) |
 | `memoria-projeto` | projeto | ativa | própria | registrar decisão, consolidar memória |
-| `blender-3d` | global | ativa | própria | modelagem 3D, cena, material, render, asset |
-| `skill-creator` | global | ativa (adaptada) | `anthropics/skills` @ `b0cbd3df` (Apache-2.0) | criar ou revisar uma skill |
+| `blender-3d` | global | ativa | própria | modelagem 3D, cena, material, render, asset, bpy, exportação, QA (absorve `blender-core`, `blender-export-pipelines`, `blender-asset-qa`) |
+
+### Desativadas por compactação (sob demanda)
+- `skill-creator` (criar/revisar skill) — utilitária; reativar quando necessário.
+- `vibecoding-hibrido`, `otimizacao-por-simplicidade` — fundidas em `ia-local`.
+- `game-designer-mode` — fundida em `devgame`.
+- `blender-core`, `blender-export-pipelines`, `blender-asset-qa` — fundidas em `blender-3d`.
 
 ## Regras
 
@@ -20,7 +32,7 @@
 2. **Sem duplicar `AGENTS.md`.** A skill referencia os arquivos existentes.
 3. **Sem dependência nova** sem aprovação.
 4. **Sem segredos.** Nunca token, chave ou senha.
-5. **Máximo 6.** Mais que isso dilui a escolha do modelo.
+5. **Máximo 4 ativas.** Mais que isso dilui a escolha do modelo.
 6. **Externa:** ler `SKILL.md` e scripts antes; fixar commit; registrar licença.
 
 ## Manutenção

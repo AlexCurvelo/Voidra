@@ -59,15 +59,17 @@ func telemetry_snapshot() -> Dictionary:
 		return {}
 	var now_ms := Time.get_ticks_msec()
 	var elapsed := run_elapsed_s(now_ms)
-	var danger_meter := clampf(c.danger_level, 0.0, 100.0)
+	var danger_meter := maxf(c.danger_level, 0.0)
+	var danger_display := clampf(danger_meter, 0.0, 100.0)
 	var collision_meter := clampf(c._collision_meter, 0.0, c.collision_meter_max)
 	var collision_max := maxf(c.collision_meter_max, 0.001)
 	return {
 		"danger": {
 			"level": snappedf(danger_meter, 0.01),
 			"level_max": 100.0,
-			"percent": snappedf(danger_meter, 0.01),
-			"in_critical_zone": danger_meter >= c.DANGER_CRITICAL_ZONE
+			"percent": snappedf(danger_display, 0.01),
+			"in_critical_zone": danger_meter >= c.DANGER_CRITICAL_ZONE,
+			"extreme": danger_meter > 100.0
 		},
 		"collision": {
 			"meter": snappedf(collision_meter, 0.01),

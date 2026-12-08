@@ -12,31 +12,43 @@ extends MeshInstance3D
 ## A ponta do casco aponta para a direção do movimento em X/Y (yaw/pitch visual),
 ## composta com o tombamento sem afetar a câmera.
 
-## Velocidade de referência (100%). 0 = deriva de speed * boost_speed_ratio.
+## Velocidade de referência para estabilizar (0 = usa a velocidade do boost).
 @export var min_stable_speed: float = 0.0
-## Piso de drift no instante em que o acelerador é solto (tremor imediato).
+## Quanto a nave já começa a tremer ao soltar o acelerador.
 @export var release_drift_floor: float = 0.05
-## Enquanto há comando ou movimento em X/Y o RCS fica ligado: sem deriva.
-@export var xy_motion_threshold: float = 0.5  # u/s
-## Tempo parado em X/Y antes de rearmar a deriva (evita flicker na mola).
+## Movimento mínimo em X/Y para considerar que ainda está manobrando.
+@export var xy_motion_threshold: float = 0.5
+## Tempo parado em X/Y antes de a deriva voltar.
 @export var xy_settle_delay: float = 0.25
-@export var max_tumble_speed: float = 1.2  # rad/s do giro aleatório no tremor
-@export var max_angular_damping: float = 4.0  # RCS firme (1/s)
-@export var drift_response: float = 3.0  # 1/s do lerp de drift (recuperação rápida)
-@export var tumble_response: float = 1.5  # 1/s do lerp para o eixo aleatório
-@export var control_torque: float = 1.0  # força com que o jogador combate o giro
-@export var straighten_response: float = 3.0  # 1/s do alinhamento ao horizonte
-## Inclinação máxima da ponta da nave na direção de X/Y (rad).
+## Velocidade máxima do giro aleatório quando perde estabilidade.
+@export var max_tumble_speed: float = 1.2
+## Força do estabilizador quando a nave está firme.
+@export var max_angular_damping: float = 4.0
+## Rapidez com que a nave recupera/entra em deriva.
+@export var drift_response: float = 3.0
+## Rapidez com que o giro aleatório muda de direção.
+@export var tumble_response: float = 1.5
+## Força com que o controle do jogador combate o giro.
+@export var control_torque: float = 1.0
+## Rapidez para alinhar a nave de volta ao horizonte.
+@export var straighten_response: float = 1.5
+## Inclinação máxima da nave ao mover para os lados/cima/baixo.
 @export var max_lean_angle: float = 0.35
+## Inclinação máxima (rolamento/bank) ao ir para os lados.
+@export var max_bank_angle: float = 0.35
+## Rapidez da inclinação da nave.
 @export var lean_response: float = 6.0
+## Inércia da nave (como ela resiste a girar em cada eixo).
 @export var inertia: Vector3 = Vector3(1.0, 2.0, 3.5)
+## Giro inicial da nave.
 @export var initial_omega: Vector3 = Vector3(0.4, 2.4, 0.35)
-## Quase parada durante a deriva: giro leve em torno do próprio eixo (Z local).
-@export var idle_spin_speed: float = 0.35  # rad/s
-@export var idle_spin_speed_threshold: float = 6.0  # u/s (piso do freio ≈ 4,2)
-## Também gira no cruzeiro (10% da referência = 12 u/s), não só no piso do freio.
+## Velocidade do giro lento quando está quase parada.
+@export var idle_spin_speed: float = 0.35
+## Abaixo dessa velocidade, permite o giro lento.
+@export var idle_spin_speed_threshold: float = 6.0
+## Faixa de velocidade (proporção) onde o giro lento também pode acontecer.
 @export var idle_spin_speed_ratio: float = 0.11
-## Controlador da nave, entregue por call down (o casco não sobe na árvore).
+## Caminho do nó do veículo (normalmente vazio).
 @export var vehicle_path: NodePath = NodePath("")
 
 var current_drift_factor: float = 0.0
@@ -186,9 +198,21 @@ func _process(delta: float) -> void:
 	#    Escala com a autoridade do RCS.
 	var denom := maxf(speed, 0.001)
 	var lean_weight := authority * authority  # some suavemente na deriva
-	var yaw := clampf(atan2(vx, denom), -max_lean_angle, max_lean_angle) * lean_weight
-	var pitch := clampf(-atan2(vy, denom), -max_lean_angle, max_lean_angle) * lean_weight
-	var target_lean := Quaternion.from_euler(Vector3(pitch, yaw, 0.0))
+	var yaw_input := steer.x
+	if absf(yaw_input) < 0.01:
+		yaw_input = clampf(vx / denom, -1.0, 1.0)
+	var pitch_input := steer.y
+	if absf(pitch_input) < 0.01:
+		pitch_input = clampf(vy / denom, -1.0, 1.0)
+	var yaw := clampf(yaw_input * max_lean_angle, -max_lean_angle, max_lean_angle) * lean_weight
+	var pitch := clampf(-pitch_input * max_lean_angle, -max_lean_angle, max_lean_angle) * lean_weight
+	# Roll/bank visual: inclina para o lado do movimento (arcade).
+	# Usa input direto (mais responsivo) e completa com velocidade lateral.
+	var roll_input := steer.x
+	if absf(roll_input) < 0.01:
+		roll_input = clampf(vx / denom, -1.0, 1.0)
+	var roll := clampf(-roll_input * max_bank_angle, -max_bank_angle, max_bank_angle) * lean_weight
+	var target_lean := Quaternion.from_euler(Vector3(pitch, yaw, roll))
 	_lean_quat = _lean_quat.slerp(target_lean, 1.0 - exp(-lean_response * delta))
 	quaternion = _base_rotation * _lean_quat * _tumble_pivot.quaternion
 

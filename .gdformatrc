@@ -1,0 +1,28 @@
+[gdformat]
+# Configuração do formatter para o projeto Voidra
+
+# Estilo de indentação
+indent = "tab"
+indent_size = 1
+
+# Espaçamento
+space_around_operators = true
+space_after_comma = true
+space_after_colon = true
+space_before_colon = false
+
+# Quebras de linha
+max_line_length = 120
+trailing_comma = true
+newline_at_eof = true
+
+# Classes e funções
+blank_lines_between_class_members = 1
+blank_lines_between_functions = 1
+
+# Arrays e dicionários
+array_trailing_comma = true
+dict_trailing_comma = true
+
+# If/else
+brace_style = "same_line"

@@ -3,6 +3,11 @@ class_name CollisionSystem
 ## Dono da lógica de colisão: nave↔obstáculo, obstáculo↔obstáculo, quebra e recuperação.
 ## Lê/escreve estado no controller (velocidade, stun, meter, cooldowns, telemetria).
 
+## Tamanho mínimo para o objeto dividir em pedaços.
+@export var min_split_size: float = 0.25
+## Se ligado, objetos podem se dividir ao colidir.
+@export var split_on_collision: bool = true
+
 var controller: Node3D = null
 
 
@@ -64,12 +69,12 @@ func handle_collision(ship_pos: Vector3, obs_pos: Vector3, obs: Node3D, obs_radi
 		obs.position -= normal * penetration * 0.5
 
 	# Massas e restituição
-	var m1: float = c.ship_body.mass() if c.ship_body else c.ship_mass
+	var m1: float = c.ship_body.mass() if c.ship_body else 10.0
 	var obs_body: BodyProperties = obs.get("body") if "body" in obs else null
 	var m2: float = obs_body.mass() if obs_body else (
 		float(obs.get("mass")) if "mass" in obs else 1.0
 	)
-	var e: float = c.ship_body.effective_restitution(obs_body) if c.ship_body else c.restitution
+	var e: float = c.ship_body.effective_restitution(obs_body) if c.ship_body else 0.55
 	var reduced_mass: float = (m1 * m2) / maxf(m1 + m2, 0.001)
 
 	var ship_vel := Vector3(c._vel_x, c._vel_y, c._flight_speed)
@@ -109,7 +114,7 @@ func handle_collision(ship_pos: Vector3, obs_pos: Vector3, obs: Node3D, obs_radi
 		impact_energy = 0.5 * reduced_mass * v_rel_n * v_rel_n
 
 		var ideal_delta: Vector3 = impulse / m1
-		cap = c.ricochet_lateral_cap if c.ricochet_lateral_cap > 0.0 else c.max_impact_jolt
+		cap = c.ricochet_lateral_cap if c.ricochet_lateral_cap > 0.0 else 30.0
 		lateral_delta = Vector2(
 			clampf(ideal_delta.x, -cap, cap),
 			clampf(ideal_delta.y, -cap, cap)
@@ -248,29 +253,61 @@ func resolve_obstacle_break(obs: Node3D, obs_body: BodyProperties, obs_pos: Vect
 				obs.call("begin_shrink_and_despawn")
 			detached = 1
 			VoidraLog.info("COLLISION", "obstacle_micro_broken", {"id": obs.get_instance_id()})
-		elif ti > 0 and c._templates_per_type > 0:
-			var obs_count_now: int = get_tree().get_nodes_in_group("obstacle").size()
-			if obs_count_now > c.obstacle_count + 40:
-				c._spawn_fragments(obs_body, obs_pos, normal, approach_speed, impact_energy * 0.5)
+		elif split_on_collision and obs_body.scale > min_split_size:
+			var next_scene: PackedScene = obs.get("next_tier_scene") if "next_tier_scene" in obs else null
+			var can_template_split: bool = ti > 0 and c._templates_per_type > 0
+			if next_scene == null and not can_template_split:
+				# Sem cena de tier e sem template menor: só dano/estilhaço.
+				pass
+			else:
+				var obs_count_now: int = get_tree().get_nodes_in_group("obstacle").size()
+				if obs_count_now > c.obstacle_count + 40:
+					c._spawn_fragments(obs_body, obs_pos, normal, approach_speed, impact_energy * 0.5)
+					if obs.has_method("begin_shrink_and_despawn"):
+						obs.call("begin_shrink_and_despawn")
+					return {"detached": 1, "fragments": 1}
+				var child_tier: int = maxi(ti - 1, 0)
+				for _k in 2:
+					var spread: Vector3 = Vector3(
+						randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)
+					).normalized()
+					var cvel: Vector3 = inherited + spread * maxf(approach_speed, 2.0) * 0.4
+					var spawn_pos := obs_pos  # quebra no mesmo ponto; sem aglomerado
+					if next_scene != null:
+						var child := next_scene.instantiate() as Node3D
+						if child != null:
+							if child.has_method("reset_for_pool"):
+								child.call("reset_for_pool")
+							var cbody := obs_body.duplicate(true) as BodyProperties
+							cbody.scale = maxf(obs_body.scale * 0.5, min_split_size * 0.5)
+							child.set("body", cbody)
+							child.set("mass", cbody.mass())
+							child.set("radius", cbody.collision_radius())
+							child.set("velocity", cvel)
+							child.set("lethal", true)
+							child.set("fragmented", false)
+							child.scale = Vector3(cbody.scale, cbody.scale, cbody.scale)
+							child.set("tier_index", child_tier)
+							if child_tier >= 0 and child_tier < c.SPAWN_TIERS.size():
+								var tier: Dictionary = c.SPAWN_TIERS[child_tier]
+								child.set("tier", str(tier.get("name","")))
+								child.set("monster", str(tier.get("name","")) == "monstro")
+							if child.has_method("rebuild_tumble"):
+								child.call("rebuild_tumble")
+							child.position = spawn_pos
+							child.add_to_group("obstacle")
+							if child.has_method("on_spawned"):
+								child.call("on_spawned", randi())
+							c.attach_to_scene(child, self)
+					else:
+						pass
 				if obs.has_method("begin_shrink_and_despawn"):
 					obs.call("begin_shrink_and_despawn")
-				return {"detached": 1, "fragments": 1}
-			var child_tier: int = ti - 1
-			for _k in 2:
-				var offset: int = child_tier * c._templates_per_type
-				var fidx: int = offset + c._srandi_range(0, c._templates_per_type - 1)
-				fidx = clampi(fidx, 0, c._spawn_templates.size() - 1)
-				var spread: Vector3 = Vector3(
-					randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)
-				).normalized()
-				var cvel: Vector3 = inherited + spread * maxf(approach_speed, 2.0) * 0.4
-				c._create_obstacle(obs_pos + spread * (obs_body.collision_radius() * 0.6), cvel, fidx, true)
-			if obs.has_method("begin_shrink_and_despawn"):
-				obs.call("begin_shrink_and_despawn")
-			detached = 2
-			VoidraLog.info("COLLISION", "obstacle_split", {
-				"id": obs.get_instance_id(), "from_tier": ti, "to_tier": child_tier, "count": 2
-			})
+				detached = 2
+				VoidraLog.info("COLLISION", "obstacle_split", {
+					"id": obs.get_instance_id(), "from_tier": ti, "to_tier": child_tier, "count": 2,
+					"scene_split": next_scene != null
+				})
 		return {"detached": detached, "fragments": fragments}
 	elif impact_energy > break_energy * 0.2:
 		if obs.has_method("apply_damage"):

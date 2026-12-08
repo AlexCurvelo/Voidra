@@ -1,23 +1,14 @@
 extends CanvasLayer
-## Alerta de borda para meteoros que se aproximam. Sem HUD legado: cria só um
-## Label no CanvasLayer e atualiza com unproject_position() da câmera fixa.
+## Alerta de borda para meteoros que se aproximam. A cena
+## (res://scenes/ui/meteor_alert.tscn) declara o Label no editor; este script so
+## atualiza visibilidade, texto e posicao a partir de unproject_position().
+##
+## MVP: posicionado no TOPO CENTRAL (faixa dedicada) para nao sobrepor HUD
+## superior direito (SCORE/SPEED/COLLISION/DANGER) nem o radar inferior direito.
 
 const WARN_SECONDS := 3.0
 
-var _label: Label = null
-
-
-func _ready() -> void:
-	layer = 20
-	_label = Label.new()
-	_label.name = "MeteorWarning"
-	_label.text = ""
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
-	_label.add_theme_font_size_override("font_size", 22)
-	_label.visible = false
-	add_child(_label)
+@onready var _label: Label = %MeteorWarning
 
 
 func update_alerts(meteors: Array, camera: Camera3D, ship_pos: Vector3) -> void:
@@ -41,17 +32,23 @@ func update_alerts(meteors: Array, camera: Camera3D, ship_pos: Vector3) -> void:
 	var screen := camera.unproject_position(best.global_position)
 	var vp := get_viewport()
 	var size := vp.get_visible_rect().size if vp else Vector2.ZERO
-	var margin := Vector2(120.0, 70.0)
-	var pos := Vector2(
-		clampf(screen.x, margin.x, maxf(margin.x, size.x - margin.x)),
-		clampf(screen.y, margin.y, maxf(margin.y, size.y - margin.y)))
-	_label.position = pos - Vector2(160.0, 16.0)
+	
+	# Área dedicada no TOPO CENTRAL: faixa horizontal centralizada, acima do HUD.
+	# Evita sobreposição com StatsPanel (top-right) e ProgressBar (top-center).
+	var center_x := size.x * 0.5
+	var band_y := 50.0  # faixa fixa no topo, abaixo da ProgressBar (que está em y=20..32)
+	
+	# Determina direção horizontal relativa ao centro
+	var dir_x := screen.x - center_x
 	var arrow := "▼"
-	if pos.y < size.y * 0.35:
-		arrow = "▲"
-	elif screen.x < size.x * 0.35:
+	if dir_x < -size.x * 0.25:
 		arrow = "◀"
-	elif screen.x > size.x * 0.65:
+	elif dir_x > size.x * 0.25:
 		arrow = "▶"
+	elif screen.y < size.y * 0.5:
+		arrow = "▲"
+	
+	# Posiciona na faixa central superior
+	_label.position = Vector2(center_x - 180.0, band_y)
 	_label.text = "%s METEORO %s  %.1fs" % [arrow, str(best.get("variant")), best_eta]
 	_label.visible = true

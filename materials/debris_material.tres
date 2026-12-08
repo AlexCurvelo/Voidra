@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/debris.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/base_color = Color(0.75, 0.82, 0.9, 1)
+shader_parameter/glow_strength = 1.4
+shader_parameter/fade = 1.0

@@ -48,6 +48,19 @@ func apply_danger_scaling() -> void:
 	var c := controller
 	if c == null:
 		return
-	var df: float = clampf(c.danger_level / 100.0, 0.0, 1.0)
-	c._danger_freq_mult = lerpf(1.0, 0.55, df)
-	c._danger_speed_mult = lerpf(1.0, 1.35, df)
+	var df: float = c.danger_level / 100.0
+	if df <= 1.0:
+		df = clampf(df, 0.0, 1.0)
+		# Usa exports do controller para curvas 0-100
+		c._danger_freq_mult = lerpf(1.0, c.danger_freq_at_100, df)
+		c._danger_speed_mult = lerpf(1.0, c.danger_speed_at_100, df)
+	else:
+		# Extremo: usa exports do controller para piso/teto/expoentes
+		var over := df - 1.0
+		if c.danger_extreme_enabled:
+			c._danger_freq_mult = clampf(c.danger_freq_at_100 / (1.0 + over * c.danger_extreme_freq_exponent), c.danger_freq_extreme_floor, c.danger_freq_at_100)
+			c._danger_speed_mult = clampf(c.danger_speed_at_100 + over * c.danger_extreme_speed_growth, c.danger_speed_at_100, c.danger_speed_extreme_ceiling)
+		else:
+			# Extremo desativado: mantém valores do 100
+			c._danger_freq_mult = c.danger_freq_at_100
+			c._danger_speed_mult = c.danger_speed_at_100

@@ -1,0 +1,34 @@
+[gd_resource type="Environment" format=3 uid="uid://d4noqpgxg6g72"]
+
+[ext_resource type="Shader" uid="uid://5rit5x3n722s" path="res://shaders/space_sky.gdshader" id="1_sf4xi"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ce8b8"]
+resource_local_to_scene = true
+shader = ExtResource("1_sf4xi")
+shader_parameter/sky_color = Color(0, 0, 0.018579714, 1)
+shader_parameter/star_density = 1.0
+shader_parameter/star_brightness = 5.0
+shader_parameter/star_threshold = 0.89999997615814
+shader_parameter/star_size = 0.15000000642648
+shader_parameter/speed_lines = 0.30000001425
+shader_parameter/speed_line_stretch = 0.30000001425
+
+[sub_resource type="Sky" id="Sky_sf4xi"]
+sky_material = SubResource("ShaderMaterial_ce8b8")
+radiance_size = 0
+
+[resource]
+background_mode = 2
+background_energy_multiplier = 4.0
+sky = SubResource("Sky_sf4xi")
+sky_custom_fov = 150.5
+ambient_light_source = 2
+ambient_light_color = Color(0.5, 0.5, 0.6, 1)
+ambient_light_energy = 1.5
+reflected_light_source = 2
+glow_enabled = true
+glow_hdr_scale = 1.0
+fog_enabled = true
+fog_light_color = Color(0.004, 0.007, 0.018, 1)
+fog_density = 0.0018
+fog_sky_affect = 0.0

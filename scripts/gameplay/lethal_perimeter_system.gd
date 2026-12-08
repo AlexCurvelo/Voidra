@@ -105,23 +105,3 @@ func refresh_obstacle_lethality(ship_pos: Vector3) -> Dictionary:
 		else:
 			fake_count += 1
 	return {"changed": changed, "lethal": lethal_count, "fake": fake_count}
-
-
-func setup_asteroid_belt() -> void:
-	var c := controller
-	if c == null:
-		return
-	if c._asteroid_belt != null and is_instance_valid(c._asteroid_belt):
-		return
-	c._asteroid_belt = c.BELT_SCRIPT.new()
-	c._asteroid_belt.name = "AsteroidBelt"
-	if c._asteroid_belt.has_method("configure"):
-		c._asteroid_belt.call("configure", c._ship, c)
-	var belt_parent: Node = c._scene_root()
-	if belt_parent:
-		belt_parent.call_deferred("add_child", c._asteroid_belt)
-	else:
-		c.call_deferred("add_child", c._asteroid_belt)
-	VoidraLog.info("BELT", "belt_attached", {
-		"parent": str(belt_parent.get_path()) if belt_parent else str(c.get_path())
-	})

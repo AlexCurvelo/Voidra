@@ -4,11 +4,14 @@ extends MeshInstance3D
 ## No impacto se divide em 1–3 pedaços menores (feito pelo vehicle_controller);
 ## cada pedaço encolhe e fades gradualmente até desaparecer.
 
+## Velocidade inicial do estilhaço.
 @export var velocity: Vector3 = Vector3.ZERO
 ## Tempo de vida total, do impacto até sumir.
+## Tempo total até desaparecer.
 @export var lifetime: float = 8.0
 ## Tempo do encolhimento final (1× → 0), gradual. Reduzido para o desaparicao
 ## dos fragmentos ser mais rapido apos o impacto.
+## Tempo do encolhimento final antes de sumir.
 @export var shrink_time: float = 1.5
 
 var body: BodyProperties = null
@@ -19,22 +22,19 @@ var _shrinking_logged: bool = false
 var _camera: Camera3D = null
 ## Material individual só no fade: o compartilhado não pode ter alpha animado
 ## (senão todos os estilhaços sumiriam juntos).
-var _fade_material: StandardMaterial3D = null
+var _fade_material: ShaderMaterial = null
 var _return_callback: Callable
 var _in_pool: bool = false
 
 # Material idêntico para todos os estilhaços: criado uma vez e compartilhado.
-static var _shared_material: StandardMaterial3D = null
+static var _shared_material: ShaderMaterial = null
 
 # (helpers de teste removidos; usa AsteroidModel)
 
-static func _debris_material() -> StandardMaterial3D:
+static func _debris_material() -> ShaderMaterial:
 	if _shared_material == null:
-		_shared_material = StandardMaterial3D.new()
-		_shared_material.albedo_color = Color(0.75, 0.82, 0.9)
-		_shared_material.emission = Color(0.35, 0.45, 0.6)
-		_shared_material.emission_energy_multiplier = 1.4
-		_shared_material.emission_enabled = true
+		var base := load("res://materials/debris_material.tres") as ShaderMaterial
+		_shared_material = base.duplicate() as ShaderMaterial if base else ShaderMaterial.new()
 	return _shared_material
 
 func setup(p_body: BodyProperties, p_velocity: Vector3, p_omega: Vector3,
@@ -48,9 +48,7 @@ func setup(p_body: BodyProperties, p_velocity: Vector3, p_omega: Vector3,
 	shrink_time = clampf(shrink_time, 0.05, maxf(lifetime - 0.1, 0.05))
 	var shared_material := _debris_material()
 	material_override = shared_material
-	if _fade_material:
-		_fade_material.albedo_color = shared_material.albedo_color
-		_fade_material.emission_energy_multiplier = shared_material.emission_energy_multiplier
+	# reset handled when fade material is created
 	# Estilhaço usa modelo de asteroide (em vez de forma geométrica).
 	mesh = p_mesh if p_mesh else ProceduralAsteroid.build(Vector3(
 		body.collision_radius() * 1.6,
@@ -97,10 +95,7 @@ func _process(delta: float) -> void:
 		scale = _base_scale * factor
 		_ensure_fade_material()
 		if _fade_material:
-			var c := (_shared_material if _shared_material else _debris_material()).albedo_color
-			c.a = factor
-			_fade_material.albedo_color = c
-			_fade_material.emission_energy_multiplier = 1.4 * factor
+			_fade_material.set_shader_parameter("fade", factor)
 
 ## Tamanho cheio até `lifetime - shrink_time`, depois encolhe até zero.
 func _shrink_factor() -> float:
@@ -121,9 +116,9 @@ func _ensure_fade_material() -> void:
 	if _fade_material:
 		return
 	var src := _shared_material if _shared_material else _debris_material()
-	_fade_material = src.duplicate() as StandardMaterial3D
+	_fade_material = src.duplicate() as ShaderMaterial
 	if _fade_material:
-		_fade_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_fade_material.set_shader_parameter("fade", 1.0)
 		material_override = _fade_material
 
 func return_to_pool() -> void:
@@ -155,6 +150,4 @@ func _reset_for_pool() -> void:
 	_camera = null
 	var shared_material := _debris_material()
 	material_override = shared_material
-	if _fade_material:
-		_fade_material.albedo_color = shared_material.albedo_color
-		_fade_material.emission_energy_multiplier = shared_material.emission_energy_multiplier
+	# reset handled when fade material is created

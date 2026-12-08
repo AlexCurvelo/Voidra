@@ -16,6 +16,9 @@ func tick(delta: float) -> void:
 	c._weapon_cooldown_timer = maxf(c._weapon_cooldown_timer - delta, 0.0)
 	if Input.is_action_pressed("fire"):
 		fire_weapon(false)
+	if InputMap.has_action("special_weapon") and Input.is_action_just_pressed("special_weapon"):
+		# Tiro especial/carregado (mesma arma, mais impacto).
+		fire_weapon(true)
 
 
 func fire_weapon(charged: bool = false) -> void:

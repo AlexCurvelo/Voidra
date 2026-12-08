@@ -3,56 +3,71 @@ extends PathFollow3D
 const OBSTACLE_SCRIPT = preload("res://scripts/gameplay/obstacle.gd")
 const DEBRIS_SCRIPT = preload("res://scripts/gameplay/debris.gd")
 const IMPACT_FLASH_SCRIPT = preload("res://scripts/gameplay/impact_flash.gd")
-const IMPACT_SYSTEM_SCRIPT = preload("res://scripts/gameplay/impact_system.gd")
-const COLLISION_SYSTEM_SCRIPT = preload("res://scripts/gameplay/collision_system.gd")
-const WEAPON_SYSTEM_SCRIPT = preload("res://scripts/gameplay/weapon_system.gd")
-const RUN_STATE_SYSTEM_SCRIPT = preload("res://scripts/gameplay/run_state_system.gd")
-const SCORE_SYSTEM_SCRIPT = preload("res://scripts/gameplay/score_system.gd")
-const FLIGHT_CONTROL_SYSTEM_SCRIPT = preload("res://scripts/gameplay/flight_control_system.gd")
-const MOVEMENT_SYSTEM_SCRIPT = preload("res://scripts/gameplay/movement_system.gd")
-const DANGER_TIER_SYSTEM_SCRIPT = preload("res://scripts/gameplay/danger_tier_system.gd")
-const WORLD_FLOW_SYSTEM_SCRIPT = preload("res://scripts/gameplay/world_flow_system.gd")
-const SPAWN_TEMPLATE_SYSTEM_SCRIPT = preload("res://scripts/gameplay/spawn_template_system.gd")
-const LETHAL_PERIMETER_SYSTEM_SCRIPT = preload("res://scripts/gameplay/lethal_perimeter_system.gd")
 const HUD_SCRIPT = preload("res://scripts/ui/hud_overlay.gd")
-const BELT_SCRIPT = preload("res://scripts/gameplay/asteroid_belt.gd")
 const DEBRIS_POOL_CAPACITY := 50
 const IMPACT_FLASH_POOL_CAPACITY := 24
 
 # Vehicle controller for Voidra MVP 3D.
-# Advances along a Path3D (spline); player switches across a 36x36 lane grid.
+# Advances along a Path3D (spline); player switches across a 96x96 lane grid.
 # Features: loop track, collision meter, checkpoint system. No void wall.
 # Responsive: lane positions use relative units + clamp() for any screen size.
 # Obstacles: spawned through camera rays across the whole viewport; freed as soon
 # as they leave the camera frustum (no hysteresis / keep box).
 
+@export_group("Modo Cruzeiro")
+## Velocidade normal (cruzeiro).
 @export var speed: float = 12.0
+## Potência no cruzeiro.
 @export var cruise_power: float = 1.0  # potência ao soltar Shift/Ctrl
-@export var brake_power: float = 0.0  # potência com Ctrl (0 → 0,35× cruzeiro)
-@export var boost_speed_ratio: float = 10.0  # Shift → até 10× cruzeiro (120 u/s)
 
-# --- Turbo (RT do controle) ---
-@export var turbo_step_interval: float = 0.5   # segundos por degrau (1x, 2x, 3x...)
-@export var turbo_min_duration: float = 3.0    # duração mínima da primeira ativação (3 s)
-@export var turbo_max_multiplier: float = 40.0  # teto do multiplicador (40x a velocidade normal → 480 u/s)
-@export var turbo_cooldown: float = 5.0        # tempo de recarga após o turbo terminar
-@export var turbo_decay_duration: float = 4.0   # tempo de desaceleração gradual após o turbo (mais suave)
-@export var speed_ratio_response: float = 2.0   # 1/s do lerp do speed_ratio (mais rapido para 480)
-@export var power_response: float = 1.5         # 1/s do lerp do target_power
+@export_group("Modo Boost")
+## Quanto o boost aumenta a velocidade (multiplicador).
+@export var boost_speed_ratio: float = 10.0  # Shift → até 10× cruzeiro (120 u/s)
+## Tempo para acelerar até a velocidade alvo.
 @export var accel_time: float = 0.80  # s até ~95% da velocidade alvo (Shift/recuperação)
+## Rapidez da resposta de potência.
+@export var power_response: float = 1.5         # 1/s do lerp do target_power
+
+@export_group("Modo Turbo")
+## Tempo para subir cada degrau do turbo.
+@export var turbo_step_interval: float = 0.5   # segundos por degrau (1x, 2x, 3x...)
+## Duração mínima do turbo ao ativar.
+@export var turbo_min_duration: float = 3.0    # duração mínima da primeira ativação (3 s)
+## Multiplicador do turbo sozinho (RT). RB+RT usa o máximo (overdrive).
+@export var turbo_solo_multiplier: float = 20.0  # turbo sozinho (RT) → até 20x
+## Multiplicador máximo do turbo em combo (RB + RT / overdrive).
+@export var turbo_max_multiplier: float = 40.0  # teto do combo RB+RT (40x → 480 u/s)
+## Tempo de recarga do turbo.
+@export var turbo_cooldown: float = 5.0        # tempo de recarga após o turbo terminar
+## Tempo para desacelerar ao sair do turbo.
+@export var turbo_decay_duration: float = 4.0   # tempo de desaceleração gradual após o turbo (mais suave)
+## Rapidez da mudança de velocidade.
+@export var speed_ratio_response: float = 2.0   # 1/s do lerp do speed_ratio
+
+@export_group("Modo Freio")
+## Potência ao frear (0 = mais freio).
+@export var brake_power: float = 0.0  # potência com Ctrl (0 → 0,35× cruzeiro)
+## Tempo para reduzir a velocidade ao frear.
 @export var brake_time: float = 1.20  # s até ~95% da velocidade alvo (Ctrl/stun)
+
+@export_group("Modo Inércia")
 ## Ao soltar o boost sem freiar: tempo extra de inércia por razão de excesso
 ## sobre o cruzeiro. 1,20 → 120 u/s leva ~11,25 s (em vez de 0,45 s) para assentar.
 @export var coast_time_per_ratio: float = 0.50
 ## A repetição de faixa é derivada da propulsão: uma faixa por (passo / velocidade).
-@export var grid_columns: int = 72
-@export var grid_rows: int = 72
-## Passo de faixa escalado: grade 72x72 com a mesma separação por faixa.
+@export var grid_columns: int = 96
+## Quantidade de faixas na vertical.
+@export var grid_rows: int = 96
+## Passo de faixa escalado: grade 96x96 com a mesma separação por faixa.
 ## Área navegável/letal dobra em cada eixo (bounds ±648/±432 em 1280x720).
 @export var base_lane_spacing_x: float = 18.0
+## Espaço entre faixas na vertical.
 @export var base_lane_spacing_y: float = 12.0
+## Comprimento da pista.
 @export var track_length: float = 100.0
+## Raio de colisão da nave.
 @export var collision_radius: float = 1.0
+## Distância entre checkpoints.
 @export var checkpoint_interval: float = 100.0
 ## Propriedades físicas compartilhadas (escala, densidade, restituição, rigidez).
 ## Nave de referência: escala 1, densidade 10 → massa 10 kg.
@@ -62,48 +77,62 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 ## Trilha (Path3D) que hospeda esta nave; declarada no editor, sem get_parent().
 @export var track_path: NodePath = NodePath("..")
 ## Arcade: limita o tranco lateral para a nave nunca perder a mira/horizonte.
-@export var max_impact_jolt: float = 30.0  # u/s (legado/usado se ricochet_lateral_cap=0)
 ## Teto do desvio real após o impacto: reflexão no normal sem virar a câmera.
 @export var ricochet_lateral_cap: float = 60.0  # u/s
+## Intensidade do tremor da câmera por energia de impacto.
 @export var shake_per_energy: float = 0.00002
+## Mínimo de fragmentos gerados no impacto.
 @export var fragment_spawn_min: int = 3
+## Máximo de fragmentos gerados no impacto.
 @export var fragment_spawn_max: int = 7
 ## No impacto, cada estilhaço se divide em 1, 2 ou 3 pedaços menores.
 @export var debris_split_min: int = 1
+## Máximo de pedaços ao quebrar estilhaço.
 @export var debris_split_max: int = 3
+## Limite de estilhaços vivos ao mesmo tempo.
 @export var max_debris: int = 50  # limite de estilhaços vivos
+## MVP: desligado por padrão — armas são ferramentas de debug, não loop de gameplay.
+@export var enable_weapons: bool = false
 ## Arma: hitscan de 10 peças por tiro, no máximo 5 tiros/s.
 @export var weapon_modules_per_shot: int = 10
+## Tempo entre tiros.
 @export var weapon_cooldown: float = 0.2
+## Alcance do tiro.
 @export var weapon_range: float = 600.0
 ## Mira auxiliada: aceita alvos até este ângulo do centro da tela (arcoade).
 @export var weapon_aim_angle_deg: float = 45.0
-@export var ship_mass: float = 1.0  # legado: sobrescrito por ship_body.mass()
-@export var restitution: float = 0.8  # legado: substituído por restituição efetiva
+## Tempo sem controle após colisão.
 @export var stun_duration: float = 1.0  # segundos de perda de controle após colisão
-@export var collision_recovery: float = 0.9  # damping da velocidade lateral por segundo
+## Quantidade de obstáculos ativos.
 @export var obstacle_count: int = 144  # 3× a frequência original (48)
 ## Variação aleatória dos corpos spawnados (massa = densidade × escala³).
 @export var obstacle_scale_min: float = 1.5  # piso: 1.5× a nave (asteroides 3×)
+## Tamanho máximo dos obstáculos.
 @export var obstacle_scale_max: float = 6.0  # teto: 6× a nave (asteroides 3×)
+## Densidade mínima dos obstáculos.
 @export var obstacle_density_min: float = 7.0
+## Densidade máxima dos obstáculos.
 @export var obstacle_density_max: float = 14.0
 ## Aglutinamento global: limites de segurança; as faixas reais vêm de SPAWN_TIERS.
 @export var obstacle_parts_min: int = SPAWN_PARTS_MIN
+## Máximo de partes por obstáculo.
 @export var obstacle_parts_max: int = 16
 ## Módulos menores permitem até 120 partes sem inflar massa/inércia.
 @export var obstacle_part_size_min: float = 0.30
+## Tamanho máximo de cada parte.
 @export var obstacle_part_size_max: float = 0.80
 ## Tamanho médio do módulo (u) e variação ± aplicada a cada peça sorteada.
 @export var obstacle_part_size_mean: float = 0.55
+## Variação de tamanho entre partes do obstáculo.
 @export var obstacle_part_size_spread: float = 0.25
 ## Deriva inicial leve (sem arrasto): dá movimento relativo às colisões entre spawns.
-@export var obstacle_drift_speed: float = 1.5
 ## Fração dos spawns que nasce em grupo convergente (colisões entre obstáculos).
-@export var cluster_chance: float = 0.90  # 3× o valor original (0,30)
+@export var cluster_chance: float = 0.0  # aglomerado removido: uma peca procedural unica por spawn
+## Mínimo de obstáculos por grupo.
 @export var cluster_size_min: int = 2
+## Máximo de obstáculos por grupo.
 @export var cluster_size_max: int = 3
-@export var cluster_gap: float = 4.0
+## Velocidade com que obstáculos do grupo se aproximam.
 @export var cluster_closing_speed: float = 2.5
 ## Horizonte = distância fixa + (tempo de antecedência × velocidade).
 ## A 120 u/s: 1100 + 4 s × 120 = 1580 u; no cruzeiro (12 u/s): 1148 u.
@@ -111,24 +140,25 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 @export var obstacle_spawn_ahead: float = 1100.0
 ## Zona de segurança do horizonte distante (não se aplica à faixa visível).
 @export var obstacle_spawn_min_ahead: float = 750.0
+## Quanto tempo de estrada à frente fica ativo.
 @export var spawn_horizon_seconds: float = 4.0
 ## Faixa visível: uma fração dos corpos nasce perto o bastante para ser vista
 ## e chegar em segundos no cruzeiro. Antes tudo nascia a ~1100 u, onde uma
 ## peça de 1,5 u de raio ocupava < 1 pixel e o asteroide parecia inexistir.
 @export var obstacle_spawn_near: float = 110.0
+## Fração de obstáculos que nascem mais perto.
 @export var obstacle_near_fraction: float = 0.12
 ## Cota de corpos na faixa visível. Sem ela, os próximos chegam e são cullados
 ## em ~15 s enquanto os distantes levam ~90 s: o campo esvazia com o tempo.
-@export var obstacle_near_target: int = 18
 ## Corpos visíveis são preferencialmente médio/grande: um micro de 1,5 u de
 ## raio a 110 u ocupa ~5 px; um médio ocupa dezenas de px. A distribuição
 ## original continua valendo no horizonte distante.
 @export var obstacle_near_min_tier: int = 2
+## Chance de obstáculos próximos serem menores.
 @export var obstacle_near_tier_bias: float = 0.70
 ## Faixa larga atrás do limiar: evita uma parede de obstáculos no mesmo Z.
 @export var spawn_z_band: float = 120.0
 ## Tempo de surgimento suave (escala + alpha de 0 até o valor final).
-@export var spawn_emerge_seconds: float = 3.5
 ## Setores determinísticos: a seed muda a cada distância percorrida.
 @export var spawn_sector_size: float = 100.0
 ## Modelos pré-gerados: quantidade de corpos por tipo (normal/gigante).
@@ -139,12 +169,19 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 @export var lod_distance: float = 700.0
 ## Estilhaços herdam esta fração da densidade do corpo de origem.
 @export var debris_density_ratio: float = 0.5
+## Margem da tela para não nascer no bordo.
 @export var spawn_screen_margin: float = 0.03  # keep spawns just inside screen edges
+## Valor máximo do medidor de colisão.
 @export var collision_meter_max: float = 100.0  # game over at reaching this
+## Dano no medidor por colisão.
 @export var collision_meter_damage: float = 10.0  # collision adds +10 of 100
-@export var collision_recovery_amount: float = 2.0  # recover 2 of 100 every 3s no collision
+## Quanto o medidor de colisão recupera por vez.
+@export var collision_recovery_amount: float = 2.0
+## Tempo entre recuperações do medidor de colisão.
 @export var collision_recovery_interval: float = 3.0
+## Tempo mínimo entre danos do mesmo obstáculo.
 @export var collision_damage_cooldown: float = 0.6  # por obstáculo: evita vários golpes na mesma colisão
+## Velocidade mínima para contar colisão.
 @export var collision_min_approach_speed: float = 1.0  # ignora contatos com aproximação quase zero
 ## Impacto corta o motor: 0 = nave perde toda a aceleração durante o stun.
 @export var collision_power: float = 0.0
@@ -158,7 +195,9 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 ## Volume 3D: dentro = letal, fora = fake/visual. Nave encostada na parede
 ## traseira; maior parte do volume fica à frente.
 @export var lethal_perimeter_enabled: bool = true
+## Raio máximo de perigo ao redor da nave.
 @export var lethal_radius: float = 220.0
+## Margem atrás da nave para perigo.
 @export var lethal_rear_margin: float = 6.0
 ## Histerese para evitar flicker na borda (sair exige R + hysteresis).
 @export var lethal_hysteresis: float = 8.0
@@ -170,7 +209,7 @@ const SPAWN_SCALE_FLOOR := 0.6
 const SPAWN_SHIP_SCALE_RATIO := 6.0
 ## Piso = 1.5× a nave; teto = 6× a nave.
 const SPAWN_SHIP_SCALE_FLOOR_RATIO := 1.5
-## Limites globais (usados nos clamps) e as 6 faixas contínuas de spawn.
+## Limites globais (usados nos clamps) e as 8 faixas contínuas de spawn.
 ## Peça individual permanece 0,30–0,80 u em todas; quem muda é a aglutinação
 ## (quantidade de módulos) e a escala global do conjunto. O monstro de verdade
 ## nasce de dezenas de milhares de peças, não de peças maiores.
@@ -223,7 +262,7 @@ var _coasting: bool = false  # soltou o boost sem freiar: inércia proporcional
 var _target_power: float = 1.0
 var _speed_ratio: float = 1.0
 
-var _lane_x: int = 17  # centro da grade 36x36 (0..35)
+var _lane_x: int = 17  # centro inicial; recalculado para a grade 96x96
 var _lane_y: int = 17
 var _lane_center_x: float = 17.5
 var _lane_center_y: float = 17.5
@@ -243,7 +282,31 @@ var _multiplier: int = 1
 var _total_progress: float = 0.0
 ## Danger 0-100: ajuste interno de dificuldade; exibido no HUD.
 var danger_level: float = 0.0
+## Aumento de perigo a cada 100m.
 @export var danger_ramp_per_100m: float = 1.5
+## Ativa aumento extremo de perigo após 100.
+@export var danger_extreme_enabled: bool = true  # desativa para parar o aumento extremo após 100
+## Base do crescimento extremo de perigo.
+@export var danger_extreme_base: float = 1.08  # crescimento exponencial por 10 pontos acima de 100
+
+## Curvas de escala de perigo (0 a 100) — ajustáveis no Inspector.
+@export_group("Danger Scaling Curves (0-100)")
+## Multiplicador de frequência de spawn no perigo 100 (menor = mais rápido).
+@export var danger_freq_at_100: float = 0.55
+## Multiplicador de velocidade alvo no perigo 100 (maior = mais rápido).
+@export var danger_speed_at_100: float = 1.35
+
+## Curvas de escala de perigo extremo (> 100) — ajustáveis no Inspector.
+@export_group("Danger Extreme Scaling (>100)")
+## Piso do multiplicador de frequência no modo extremo (menor = mais rápido).
+@export var danger_freq_extreme_floor: float = 0.15
+## Teto do multiplicador de velocidade no modo extremo (maior = mais rápido).
+@export var danger_speed_extreme_ceiling: float = 2.5
+## Expoente do crescimento da frequência no extremo (padrão 1.5).
+@export var danger_extreme_freq_exponent: float = 1.5
+## Crescimento linear da velocidade no extremo por ponto acima de 100.
+@export var danger_extreme_speed_growth: float = 0.65
+
 var _danger_freq_mult: float = 1.0
 var _danger_speed_mult: float = 1.0
 var _lane_spacing_x: float = 5.0
@@ -277,8 +340,7 @@ var _danger_tier_system: Node = null
 var _world_flow_system: Node = null
 var _spawn_template_system: Node = null
 var _lethal_perimeter_system: Node = null
-## Spawners oficiais: asteroides (6 tiers) e meteoros (categoria nova).
-var _asteroid_spawner: Node = null
+## Spawner de meteoros (categoria nova).
 var _meteor_spawner: Node = null
 var _last_impact: Dictionary = {}  # telemetria do último impacto (TCP)
 var _last_obstacle_collision: Dictionary = {}  # última colisão entre obstáculos (TCP)
@@ -301,7 +363,7 @@ var _last_cluster_z: float = 0.0
 var _sector_index: int = 0
 var _sector_seed: int = 0
 var _sector_rng := RandomNumberGenerator.new()
-# Modelos pré-gerados (6 faixas × N): evita sortear tamanhos/formas a cada spawn.
+# Modelos pré-gerados (8 faixas × N): evita sortear tamanhos/formas a cada spawn.
 var _spawn_templates: Array[BodyProperties] = []
 ## Malha fundida (núcleo + módulos) por template, gerada sob demanda:
 ## `{ damage_meshes: Array[Mesh], half_extent: float }`.
@@ -320,12 +382,21 @@ const PERF_REPORT_INTERVAL := 10.0
 var _last_shot: Dictionary = {}
 # Materiais compartilhados dos obstáculos (letal / detrito decorativo).
 # A nave usa os materiais importados do próprio GLB; sem override de cor.
-var _mat_lethal: StandardMaterial3D = null
-var _mat_decor: StandardMaterial3D = null
+var _mat_lethal: ShaderMaterial = null
+var _mat_decor: ShaderMaterial = null
 ## HUD único (CanvasLayer): criado em _ready, lê o estado por acessores.
 var _hud = null
-## Cinturão visual (MultiMesh): denso/profundo, curva só visual.
-var _asteroid_belt = null
+
+## Ativa ajuste automático de resolução.
+@export var adaptive_render_scale_enabled: bool = true  # render scale dinâmica conforme velocidade
+## Resolução mínima em alta velocidade.
+@export var render_scale_min: float = 0.55  # resolução mínima em alta velocidade (1.0 = full)
+## Resolução máxima.
+@export var render_scale_max: float = 1.0
+## Velocidade de referência para baixar resolução.
+@export var render_scale_speed_reference: float = 120.0  # velocidade que atinge min
+## Suavidade da mudança de resolução.
+@export var render_scale_smooth: float = 3.0
 
 func _ready() -> void:
 	loop = false
@@ -341,75 +412,18 @@ func _ready() -> void:
 	_clamp_spawn_ranges()  # o teto depende de ship_body.scale
 	add_to_group("vehicle_controller")
 	_ensure_sector_rng()
-	_run_state_system = RUN_STATE_SYSTEM_SCRIPT.new()
-	_run_state_system.name = "RunStateSystem"
-	if _run_state_system.has_method("configure"):
-		_run_state_system.call("configure", self)
-	add_child(_run_state_system)
-	_score_system = SCORE_SYSTEM_SCRIPT.new()
-	_score_system.name = "ScoreSystem"
-	if _score_system.has_method("configure"):
-		_score_system.call("configure", self)
-	add_child(_score_system)
-	_flight_control_system = FLIGHT_CONTROL_SYSTEM_SCRIPT.new()
-	_flight_control_system.name = "FlightControlSystem"
-	if _flight_control_system.has_method("configure"):
-		_flight_control_system.call("configure", self)
-	add_child(_flight_control_system)
-	_movement_system = MOVEMENT_SYSTEM_SCRIPT.new()
-	_movement_system.name = "MovementSystem"
-	if _movement_system.has_method("configure"):
-		_movement_system.call("configure", self)
-	add_child(_movement_system)
-	_danger_tier_system = DANGER_TIER_SYSTEM_SCRIPT.new()
-	_danger_tier_system.name = "DangerTierSystem"
-	if _danger_tier_system.has_method("configure"):
-		_danger_tier_system.call("configure", self)
-	add_child(_danger_tier_system)
-	_world_flow_system = WORLD_FLOW_SYSTEM_SCRIPT.new()
-	_world_flow_system.name = "WorldFlowSystem"
-	if _world_flow_system.has_method("configure"):
-		_world_flow_system.call("configure", self)
-	add_child(_world_flow_system)
-	_spawn_template_system = SPAWN_TEMPLATE_SYSTEM_SCRIPT.new()
-	_spawn_template_system.name = "SpawnTemplateSystem"
-	if _spawn_template_system.has_method("configure"):
-		_spawn_template_system.call("configure", self)
-	add_child(_spawn_template_system)
-	_lethal_perimeter_system = LETHAL_PERIMETER_SYSTEM_SCRIPT.new()
-	_lethal_perimeter_system.name = "LethalPerimeterSystem"
-	if _lethal_perimeter_system.has_method("configure"):
-		_lethal_perimeter_system.call("configure", self)
-	add_child(_lethal_perimeter_system)
+	_wire_scene_systems()
 	_load_high_score()
 	_build_spawn_templates()
 	_fragment_meshes.clear()
-	for i in range(8):
-		var fm := ProceduralAsteroid.build(Vector3(0.3, 0.25, 0.35), 9000 + i, 2)
-		if fm:
-			_fragment_meshes.append(fm)
 	var root := get_tree().current_scene
-	_asteroid_spawner = _find_scene_node("SpawnerAsteroides", root)
 	_meteor_spawner = _find_scene_node("SpawnerMeteoros", root)
-	if _asteroid_spawner and _asteroid_spawner.has_method("configure"):
-		_asteroid_spawner.call("configure", self)
+	if _meteor_spawner == null:
+		VoidraLog.warn("VEHICLE", "spawner_missing", {
+			"spawner": "SpawnerMeteoros", "fallback": "sem meteoros nesta execucao"
+		})
 	if _meteor_spawner and _meteor_spawner.has_method("configure"):
 		_meteor_spawner.call("configure", self)
-	_impact_system = IMPACT_SYSTEM_SCRIPT.new()
-	_impact_system.name = "ImpactSystem"
-	if _impact_system.has_method("configure"):
-		_impact_system.call("configure", self)
-	add_child(_impact_system)
-	_collision_system = COLLISION_SYSTEM_SCRIPT.new()
-	_collision_system.name = "CollisionSystem"
-	if _collision_system.has_method("configure"):
-		_collision_system.call("configure", self)
-	add_child(_collision_system)
-	_weapon_system = WEAPON_SYSTEM_SCRIPT.new()
-	_weapon_system.name = "WeaponSystem"
-	if _weapon_system.has_method("configure"):
-		_weapon_system.call("configure", self)
-	add_child(_weapon_system)
 	_update_lane_spacing()
 	_lane_x = int(_lane_center_x)
 	_lane_y = int(_lane_center_y)
@@ -424,7 +438,6 @@ func _ready() -> void:
 		"accel_time": accel_time, "brake_time": brake_time,
 		"coast_time_per_ratio": coast_time_per_ratio,
 		"ship_body": ship_body.to_dict(),
-		"max_impact_jolt": max_impact_jolt,
 		"spawn_ranges": spawn_ranges(),
 		"obstacle_count": obstacle_count, "spawn_ahead": obstacle_spawn_ahead,
 		"spawn_min_ahead": obstacle_spawn_min_ahead,
@@ -452,16 +465,50 @@ func _ready() -> void:
 		VoidraLog.warn("FLIGHT", "flight_hub_missing", {"fallback": "constant_speed"})
 	_hud = hud if hud else get_node_or_null("HUD") as VoidraHUD
 	if _hud == null:
+		VoidraLog.warn("HUD", "hud_fallback_created", {
+			"reason": "export_hud_ausente", "fallback": "hud_overlay.gd instanciado em runtime"
+		})
 		_hud = HUD_SCRIPT.new()
 		_hud.name = "HUD"
 		add_child(_hud)
 	if _hud.has_method("configure"):
 		_hud.call("configure", self)
 	_configure_children()
-	_setup_asteroid_belt()
 	_begin_run_telemetry()
 	# Deferred: avoid add_child() while parent is busy setting up children.
 	call_deferred("_start_spawners")
+
+## Liga sistemas declarados na cena (Declarável no Editor). Fallback defensivo
+## mantido apenas como aviso; a composição canônica vive em main.tscn.
+func _wire_scene_systems() -> void:
+	_run_state_system = _bind_scene_system("RunStateSystem", _run_state_system)
+	_score_system = _bind_scene_system("ScoreSystem", _score_system)
+	_flight_control_system = _bind_scene_system("FlightControlSystem", _flight_control_system)
+	_movement_system = _bind_scene_system("MovementSystem", _movement_system)
+	_danger_tier_system = _bind_scene_system("DangerTierSystem", _danger_tier_system)
+	_world_flow_system = _bind_scene_system("WorldFlowSystem", _world_flow_system)
+	_spawn_template_system = _bind_scene_system("SpawnTemplateSystem", _spawn_template_system)
+	_lethal_perimeter_system = _bind_scene_system("LethalPerimeterSystem", _lethal_perimeter_system)
+	_impact_system = _bind_scene_system("ImpactSystem", _impact_system)
+	_collision_system = _bind_scene_system("CollisionSystem", _collision_system)
+	# MVP: armas desligadas por padrão (enable_weapons = false).
+	if enable_weapons:
+		_weapon_system = _bind_scene_system("WeaponSystem", _weapon_system)
+	else:
+		_weapon_system = null
+		if get_node_or_null("%WeaponSystem") != null:
+			get_node("%WeaponSystem").queue_free()
+
+func _bind_scene_system(node_name: String, current: Node) -> Node:
+	var n := get_node_or_null(NodePath("%" + node_name))
+	if n == null:
+		n = get_node_or_null(node_name)
+	if n == null:
+		VoidraLog.warn("VEHICLE", "system_missing", {"system": node_name, "fallback": current != null})
+		return current
+	if n.has_method("configure"):
+		n.call("configure", self)
+	return n
 
 ## Call down: entrega a si mesmo (e o nó Ship) aos componentes filhos, para
 ## que nenhum script precise de get_parent() para achar a nave ou o pai.
@@ -476,10 +523,8 @@ func _configure_children() -> void:
 
 ## Inicia os dois spawners sem alterar a ordem de _ready do cenário.
 func _start_spawners() -> void:
-	if _asteroid_spawner and _asteroid_spawner.has_method("spawn_initial"):
-		_asteroid_spawner.call("spawn_initial")
-	else:
-		_spawn_obstacles()
+	# Asteroides removidos do jogo: nenhum spawner/fallback de asteroides.
+	pass
 
 func _find_scene_node(node_name: String, root: Node = null) -> Node:
 	var scene_root := root if root else get_tree().current_scene
@@ -497,22 +542,23 @@ func _scene_root() -> Node:
 		return root
 	return get_node_or_null("/root/Main")
 
-## Cinturão visual denso/profundo: MultiMesh sem colisão, curva só no shader.
-func _setup_asteroid_belt() -> void:
-	if _lethal_perimeter_system and _lethal_perimeter_system.has_method("setup_asteroid_belt"):
-		_lethal_perimeter_system.call("setup_asteroid_belt")
-		return
-	if _asteroid_belt != null and is_instance_valid(_asteroid_belt):
-		return
-	_asteroid_belt = BELT_SCRIPT.new()
-	_asteroid_belt.name = "AsteroidBelt"
-	if _asteroid_belt.has_method("configure"):
-		_asteroid_belt.call("configure", _ship, self)
-	var belt_parent := _scene_root()
-	if belt_parent:
-		belt_parent.call_deferred("add_child", _asteroid_belt)
-	else:
-		call_deferred("add_child", _asteroid_belt)
+## Reparenta um nó de pool para a raiz da cena (ou para o fallback informado).
+## Centraliza o padrão repetido nos spawners e no sistema de impacto, sem mudar
+## o comportamento: só remove do pai antigo quando o destino é outro.
+func attach_to_scene(node: Node, fallback_parent: Node = null) -> Node:
+	if node == null:
+		return null
+	var target: Node = _scene_root()
+	if target == null:
+		target = fallback_parent if fallback_parent else self
+	if target == null:
+		return null
+	if node.get_parent() != target:
+		if node.get_parent():
+			node.get_parent().remove_child(node)
+		target.add_child(node)
+	return target
+
 
 ## Acessores usados pelo SpawnerMeteoros (sem expor variáveis privadas).
 func ship_position() -> Vector3:
@@ -585,15 +631,11 @@ func spawn_ranges() -> Dictionary:
 		"scale_ceiling": snappedf(max_spawn_scale(), 0.001),
 		"density": [obstacle_density_min, obstacle_density_max],
 		"tiers": SPAWN_TIERS,
-		"parts": [obstacle_parts_min, obstacle_parts_max],
 		"part_size": [obstacle_part_size_min, obstacle_part_size_max],
-		"shapes": AsteroidModel.MODEL_NAMES,
+		"shapes": AsteroidModel.MODEL_NAMES, # referência estática (sem dependência ativa)
 		"debris_split": [debris_split_min, debris_split_max],
 		"debris_density_ratio": debris_density_ratio,
 		"max_debris": max_debris,
-		"cluster_chance": cluster_chance,
-		"cluster_size": [cluster_size_min, cluster_size_max],
-		"cluster_closing_speed": cluster_closing_speed,
 		"sector_size": spawn_sector_size,
 		"templates": _spawn_templates.size(),
 		"safe_distance": obstacle_spawn_min_ahead,
@@ -750,8 +792,8 @@ func _apply_danger_scaling() -> void:
 		_danger_tier_system.call("apply_danger_scaling")
 		return
 	var df := clampf(danger_level / 100.0, 0.0, 1.0)
-	_danger_freq_mult = lerpf(1.0, 0.55, df)
-	_danger_speed_mult = lerpf(1.0, 1.35, df)
+	_danger_freq_mult = lerpf(1.0, danger_freq_at_100, df)
+	_danger_speed_mult = lerpf(1.0, danger_speed_at_100, df)
 
 func danger_value() -> float:
 	return danger_level
@@ -936,25 +978,9 @@ func _refresh_lethal_on_lane_margin() -> void:
 		"fake": stats.get("fake", 0),
 	})
 
-func _clear_obstacles() -> void:
-	if _asteroid_spawner and _asteroid_spawner.has_method("clear_obstacles"):
-		_asteroid_spawner.call("clear_obstacles")
-		return
-	var to_remove: Array = []
-	for obs in get_tree().get_nodes_in_group("obstacle"):
-		if is_instance_valid(obs) and not obs.is_queued_for_deletion():
-			to_remove.append(obs)
-	for obs in to_remove:
-		obs.queue_free()
-	_collision_cooldowns.clear()
-	if not to_remove.is_empty():
-		VoidraLog.info("SPAWN", "obstacles_cleared", {"count": to_remove.size()})
-
 ## Horizonte dinâmico: distância fixa + tempo de antecedência × velocidade.
 ## Fica abaixo do far plane da câmera para o frustum não cullar no nascer.
 func spawn_horizon() -> float:
-	if _asteroid_spawner and _asteroid_spawner.has_method("spawn_horizon"):
-		return float(_asteroid_spawner.call("spawn_horizon"))
 	var horizon := obstacle_spawn_ahead + maxf(_flight_speed, 0.0) * maxf(spawn_horizon_seconds, 0.0)
 	var far := 600.0
 	if _camera != null and is_instance_valid(_camera):
@@ -965,103 +991,12 @@ func spawn_horizon() -> float:
 ## Horizonte FIXO usado apenas na CONTAGEM de obstáculos "ahead".
 ## Não depende da velocidade: assim a região não encolhe ao frear e não
 ## dispara surgimento em massa. Spawn de novos continua usando spawn_horizon().
-func _spawn_count_horizon() -> float:
-	if _asteroid_spawner and _asteroid_spawner.has_method("spawn_count_horizon"):
-		return float(_asteroid_spawner.call("spawn_count_horizon"))
-	var far := 600.0
-	if _camera != null and is_instance_valid(_camera):
-		far = _camera.far
-	var ceiling := maxf(far - 20.0, obstacle_spawn_min_ahead + 1.0)
-	# Horizonte de boost (velocidade máxima) como piso fixo de contagem.
-	var boost_horizon := obstacle_spawn_ahead + (boost_speed_ratio * speed) * maxf(spawn_horizon_seconds, 0.0)
-	boost_horizon = clampf(boost_horizon, obstacle_spawn_min_ahead + 1.0, ceiling)
-	return maxf(boost_horizon, obstacle_spawn_min_ahead + 1.0)
-
-## Distribui spawns entre a faixa próxima e o horizonte. A fração "near"
-## mantém densidade legível perto da nave; o restante preenche todo o alcance
-## até o horizonte para evitar lacuna vazia no meio do radar.
-func _spawn_z_offset(force_near: bool = false) -> float:
-	if _asteroid_spawner and _asteroid_spawner.has_method("spawn_z_offset"):
-		return float(_asteroid_spawner.call("spawn_z_offset", force_near))
-	var horizon := spawn_horizon()
-	var near_band := clampf(spawn_z_band, 0.0, 200.0)
-	var nearest := maxf(obstacle_spawn_near, 40.0)
-	var near_end := clampf(nearest + near_band, nearest, horizon)
-	if force_near or _srandf() < clampf(obstacle_near_fraction, 0.0, 1.0):
-		return _srandf_range(nearest, near_end)
-	return _srandf_range(nearest, maxf(horizon, nearest + 1.0))
-
-func _near_band_end() -> float:
-	if _asteroid_spawner and _asteroid_spawner.has_method("near_band_end"):
-		return float(_asteroid_spawner.call("near_band_end"))
-	return maxf(obstacle_spawn_near, 40.0) + clampf(spawn_z_band, 0.0, 200.0)
-
-## Corpos perto da nave precisam ter tamanho legível na tela; no horizonte
-## distante a roleta original (34/29/20/12/4/1%) permanece intacta.
-func _visible_template_index(z_offset: float) -> int:
-	if _asteroid_spawner and _asteroid_spawner.has_method("visible_template_index"):
-		return int(_asteroid_spawner.call("visible_template_index", z_offset))
-	if z_offset <= _near_band_end() \
-			and _srandf() < clampf(obstacle_near_tier_bias, 0.0, 1.0):
-		return _pick_template_index(clampi(obstacle_near_min_tier, 0, SPAWN_TIERS.size() - 1))
-	return -1
-
-## Utilitário de teste (TCP `spawn_monster`): coloca um monstro virtual de
-## 43–100 mil peças à frente da nave, sem depender da chance de 1% da roleta.
-func spawn_monster_ahead(distance: float = 1200.0) -> Dictionary:
-	if _spawn_templates.is_empty():
-		_build_spawn_templates()
-	_fragment_meshes.clear()
-	for i in range(8):
-		var fm := ProceduralAsteroid.build(Vector3(0.3, 0.25, 0.35), 9000 + i, 2)
-		if fm:
-			_fragment_meshes.append(fm)
-	var idx := SPAWN_TIERS.size() - 1
-	var ship_pos := _ship.global_position if _ship else Vector3.ZERO
-	var pos := ship_pos + Vector3(0.0, 0.0, clampf(distance, 120.0, 1500.0))
-	# `_create_obstacle` recebe índice de template, não de tier: sem esta
-	# conversão o "monstro" saía como micro (tier 0) e o teste mentia.
-	var per_type := maxi(_templates_per_type, 1)
-	var template_index := idx * per_type + _srandi_range(0, per_type - 1)
-	var obs := _create_obstacle(pos, Vector3.ZERO, template_index)
-	if not obs:
-		return {"error": "failed to spawn monster"}
-	var mbody: BodyProperties = obs.get("body")
-	var diameter_m := float(obs.get("radius")) * 2.0 * METERS_PER_UNIT
-	return {
-		"id": obs.get_instance_id(), "tier": str(obs.get("tier")),
-		"monster": bool(obs.get("monster")), "parts": mbody.parts,
-		"radius": snappedf(float(obs.get("radius")), 0.01),
-		"diameter_m": snappedf(diameter_m, 1.0),
-		"astro_class": asteroid_class_for_diameter_m(diameter_m),
-		"position": [snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01)]
-	}
-
-## Utilitário de teste (TCP `force_collision`): spawna um corpo pequeno bem à
-## frente, com velocidade convergente, para provar colisão/estilhaços no playtest.
+## Utilitário de teste (TCP `force_collision`): desativado junto com asteroides.
 func force_collision_ahead(distance: float = 80.0) -> Dictionary:
-	if _spawn_templates.is_empty():
-		_build_spawn_templates()
-	_fragment_meshes.clear()
-	for i in range(8):
-		var fm := ProceduralAsteroid.build(Vector3(0.3, 0.25, 0.35), 9000 + i, 2)
-		if fm:
-			_fragment_meshes.append(fm)
-	var ship_pos := _ship.global_position if _ship else Vector3.ZERO
-	var pos := ship_pos + Vector3(0.0, 0.0, clampf(distance, 50.0, 300.0))
-	var obs := _create_obstacle(pos, Vector3(0.0, 0.0, -40.0), 0)
-	if not obs:
-		return {"error": "failed to spawn collision target"}
-	# Teste visual: o corpo já nasce opaco para a colisão ser vista de imediato.
-	if obs.has_method("update_emerge"):
-		obs.call("update_emerge", 999.0)
-	return {
-		"id": obs.get_instance_id(), "position": [pos.x, pos.y, pos.z],
-		"velocity": [-0.0, -0.0, -40.0], "tier": str(obs.get("tier")),
-		"radius": snappedf(float(obs.get("radius")), 0.01)
-	}
+	# Asteroides removidos do jogo: sem spawn de obstáculo de teste.
+	return {"error": "asteroids_disabled"}
 
-# --- Meteoros (spawner separado; os 6 tiers não são alterados) ---------------
+# --- Meteoros (spawner separado; os 8 tiers não são alterados) ---------------
 func spawn_meteor_ahead(distance: float = -1.0, variant: String = "") -> Dictionary:
 	if _meteor_spawner and _meteor_spawner.has_method("spawn_ahead"):
 		return _meteor_spawner.call("spawn_ahead", distance, variant)
@@ -1082,153 +1017,19 @@ func meteor_state() -> Dictionary:
 		return _meteor_spawner.call("meteor_state")
 	return {"enabled": false, "active": 0, "error": "meteor spawner not ready"}
 
-func _spawn_obstacles() -> void:
-	if _asteroid_spawner and _asteroid_spawner.has_method("spawn_obstacles"):
-		_asteroid_spawner.call("spawn_obstacles")
-		return
-	# Fallback legado (não esperado com SpawnerAsteroides configurado).
-	_clear_obstacles()
-	var spawned := 0
-	while spawned < obstacle_count:
-		var z_offset := _spawn_z_offset()
-		if z_offset <= _near_band_end() and absf(z_offset - _last_cluster_z) < 60.0:
-			z_offset = _last_cluster_z + 60.0
-		_last_cluster_z = z_offset
-		var tpl := _visible_template_index(z_offset)
-		if _srandf() < cluster_chance and obstacle_count - spawned >= cluster_size_min:
-			spawned += _spawn_cluster(z_offset, tpl)
-		else:
-			_create_obstacle(_random_spawn_position(z_offset), null, tpl)
-			spawned += 1
-	var ship_pos := _ship.global_position if _ship else Vector3.ZERO
-	var lethal_stats := _refresh_obstacle_lethality(ship_pos)
-	VoidraLog.info("SPAWN", "obstacles_spawned", {
-		"requested": obstacle_count, "progress": progress, "alive": _alive,
-		"lethal": lethal_stats.get("lethal", 0), "fake": lethal_stats.get("fake", 0)
-	})
 
-## Grupo convergente: corpos próximos com velocidades que se aproximam.
-func _spawn_cluster(z_offset: float, template_index: int = -1) -> int:
-	if _asteroid_spawner and _asteroid_spawner.has_method("spawn_cluster"):
-		return int(_asteroid_spawner.call("spawn_cluster", z_offset, template_index))
-	var center := _random_spawn_position(z_offset)
-	if template_index < 0:
-		template_index = _pick_template_index()
-	var tier_index: int = clampi(template_index / maxi(_templates_per_type, 1), 0, SPAWN_TIERS.size() - 1)
-	var axis := Vector3(_srandf_range(-1.0, 1.0), _srandf_range(-1.0, 1.0), _srandf_range(-0.2, 0.2)).normalized()
-	var body_ref: BodyProperties = _spawn_templates[template_index] if template_index >= 0 and template_index < _spawn_templates.size() else null
-	var body_radius: float = body_ref.collision_radius() if body_ref else 1.0
-	var closing: float = cluster_closing_speed
-	if tier_index >= 3:
-		closing = 0.0
-	elif tier_index == 2:
-		closing *= 0.35
-	var spacing := maxf(cluster_gap, body_radius * 2.6)
-	var origin_jitter := _srandf_range(0.0, spacing * 0.4)
-	_create_obstacle(center, axis * closing * 0.35, template_index)
-	var count := _srandi_range(cluster_size_min, cluster_size_max)
-	var per_side := [0, 0]
-	for i in range(count):
-		var side_index: int = i % 2
-		var side := 1.0 if side_index == 0 else -1.0
-		var slot: int = int(per_side[side_index]) + 1
-		per_side[side_index] = slot
-		var gap := spacing * float(slot) + origin_jitter
-		_create_obstacle(center + axis * side * gap, -axis * side * closing, template_index)
-	return count + 1
 
 func _update_collision_recovery(delta: float) -> void:
 	if _collision_system and _collision_system.has_method("update_collision_recovery"):
 		_collision_system.call("update_collision_recovery", delta)
 		return
-	if _had_collision_this_frame:
-		_collision_recovery_timer = 0.0
-		return
-	_collision_recovery_timer += delta
-	while _collision_recovery_timer >= collision_recovery_interval:
-		_collision_recovery_timer -= collision_recovery_interval
-		if _collision_meter > 0.0:
-			_collision_meter = max(0.0, _collision_meter - collision_recovery_amount)
 
-func _random_spawn_position(z_offset: float) -> Vector3:
-	if _asteroid_spawner and _asteroid_spawner.has_method("random_spawn_position"):
-		return _asteroid_spawner.call("random_spawn_position", z_offset)
-	var ship_z := _ship.global_position.z if _ship else 0.0
-	var target_z := ship_z + z_offset
-	var viewport := get_viewport()
-	if _camera != null and is_instance_valid(_camera) and viewport:
-		var size := viewport.get_visible_rect().size
-		if size.x > 0.0 and size.y > 0.0:
-			var m := clampf(spawn_screen_margin, 0.0, 0.45)
-			var screen_pos := Vector2(_srandf_range(size.x * m, size.x * (1.0 - m)), _srandf_range(size.y * m, size.y * (1.0 - m)))
-			var origin := _camera.project_ray_origin(screen_pos)
-			var dir := _camera.project_ray_normal(screen_pos)
-			if absf(dir.z) > 0.0001:
-				var t := (target_z - origin.z) / dir.z
-				if t > 0.0:
-					var hit := origin + dir * t
-					if not _is_lethal_position(hit) and _srandf() < 0.5:
-						var ship_p: Vector3 = _ship.global_position if _ship else Vector3.ZERO
-						var pull_r := maxf(lethal_radius * 0.45, 30.0)
-						hit.x = ship_p.x + _srandf_range(-pull_r, pull_r)
-						hit.y = ship_p.y + _srandf_range(-pull_r * 0.65, pull_r * 0.65)
-					return hit
-	VoidraLog.warn("SPAWN", "spawn_ray_fallback", {"target_z": target_z})
-	var bounds := lane_bounds()
-	return Vector3(_srandf_range(-bounds.x, bounds.x), _srandf_range(-bounds.y, bounds.y), target_z)
+func _make_obstacle_material(lethal: bool) -> ShaderMaterial:
+	var path := "res://materials/asteroid_material.tres" if lethal else "res://materials/asteroid_decor_material.tres"
+	var base := load(path) as ShaderMaterial
+	return base.duplicate() as ShaderMaterial if base else ShaderMaterial.new()
 
-func _make_obstacle_material(lethal: bool) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	if lethal:
-		mat.albedo_color = Color(0.72, 0.74, 0.78, 1.0)
-		mat.roughness = 0.85
-		mat.emission_enabled = true
-		mat.emission = Color(0.35, 0.40, 0.55)
-		mat.emission_energy_multiplier = 0.25
-	else:
-		# Fake/visual: mais escuro e azulado, claramente não-ameaça.
-		mat.albedo_color = Color(0.25, 0.28, 0.35, 0.55)
-		mat.roughness = 0.95
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.emission_enabled = true
-		mat.emission = Color(0.10, 0.14, 0.22)
-		mat.emission_energy_multiplier = 0.08
-	return mat
 
-func _create_obstacle(pos: Vector3, forced_velocity = null,
-		forced_template_index: int = -1, is_split: bool = false) -> Node3D:
-	if _asteroid_spawner and _asteroid_spawner.has_method("create_obstacle"):
-		return _asteroid_spawner.call("create_obstacle", pos, forced_velocity, forced_template_index, is_split)
-	return null
-
-func _despawn_old_obstacles(delta: float, obstacles: Array = []) -> void:
-	if _asteroid_spawner and _asteroid_spawner.has_method("despawn_old_obstacles"):
-		_asteroid_spawner.call("despawn_old_obstacles", delta, obstacles)
-		return
-	# Fallback legado (não esperado com SpawnerAsteroides configurado).
-	var to_remove: Array = []
-	var ship_z := _ship.global_position.z if _ship else 0.0
-	var keep_ahead_z := ship_z + _spawn_count_horizon() + 30.0
-	for obs in obstacles:
-		if "kind" in obs and str(obs.get("kind")) == "meteor":
-			continue
-		if not _is_valid_obstacle(obs):
-			to_remove.append(obs)
-			continue
-		if _is_in_view(obs):
-			continue
-		var oz: float = obs.global_position.z
-		if oz >= ship_z and oz <= keep_ahead_z:
-			continue
-		to_remove.append(obs)
-	for obs in to_remove:
-		if _is_valid_obstacle(obs):
-			_collision_cooldowns.erase(obs.get_instance_id())
-			obs.visible = false
-			obs.set_process(false)
-			obs.set_physics_process(false)
-			obs.remove_from_group("obstacle")
-			_obstacle_pool.append(obs)
 
 func _is_valid_obstacle(obs) -> bool:
 	return is_instance_valid(obs) and obs is Node3D and not obs.is_queued_for_deletion()
@@ -1253,50 +1054,6 @@ func _is_in_view(obs: Node3D) -> bool:
 			return true
 	return false
 
-func _maintain_obstacle_count(obstacles: Array = []) -> void:
-	if _asteroid_spawner and _asteroid_spawner.has_method("maintain_obstacle_count"):
-		_asteroid_spawner.call("maintain_obstacle_count", obstacles)
-		return
-	# Fallback legado (não esperado com SpawnerAsteroides configurado).
-	var ship_z := _ship.global_position.z if _ship else 0.0
-	var count_horizon := _spawn_count_horizon()
-	var ahead_count := 0
-	var near_count := 0
-	var near_end := ship_z + _near_band_end()
-	for obs in obstacles:
-		if not _is_valid_obstacle(obs):
-			continue
-		if "kind" in obs and str(obs.get("kind")) == "meteor":
-			continue
-		var p: Vector3 = obs.global_position
-		if p.z > ship_z and p.z <= ship_z + count_horizon:
-			ahead_count += 1
-		if p.z > ship_z and p.z <= near_end:
-			near_count += 1
-	const MAX_SPAWN_PER_FRAME := 2
-	var replenished := 0
-	while (ahead_count < obstacle_count or near_count < obstacle_near_target) \
-			and replenished < MAX_SPAWN_PER_FRAME:
-		var force_near := near_count < obstacle_near_target
-		var z_offset := _spawn_z_offset(force_near)
-		var tpl := _visible_template_index(z_offset)
-		if force_near:
-			near_count += 1
-		if _srandf() < cluster_chance and obstacle_count - ahead_count >= cluster_size_min:
-			var added := _spawn_cluster(z_offset, tpl)
-			ahead_count += added
-			replenished += added
-		else:
-			_create_obstacle(_random_spawn_position(z_offset), null, tpl)
-			ahead_count += 1
-			replenished += 1
-	if replenished > 0:
-		VoidraLog.debug("SPAWN", "obstacles_replenished", {
-			"added": replenished, "ahead_total": ahead_count, "target": obstacle_count,
-			"near": near_count, "near_target": obstacle_near_target,
-			"ship_z": ship_z, "count_horizon": snappedf(count_horizon, 0.01),
-			"spawn_horizon": snappedf(spawn_horizon(), 0.01)
-		})
 
 # --- Arma (hitscan) -----------------------------------------------------------
 ## Um tiro remove até `weapon_modules_per_shot` peças do alvo mais próximo.
@@ -1306,11 +1063,6 @@ func fire_weapon(charged: bool = false) -> void:
 	if _weapon_system and _weapon_system.has_method("fire_weapon"):
 		_weapon_system.call("fire_weapon", charged)
 		return
-	# Fallback mínimo
-	if not _alive or _weapon_cooldown_timer > 0.0:
-		return
-	_weapon_cooldown_timer = weapon_cooldown
-	_shots_fired += 1
 
 ## Carga/míssil: derruba o meteoro num tiro; no asteroide não muda nada.
 func fire_charged_weapon() -> void:
@@ -1335,35 +1087,35 @@ func weapon_state() -> Dictionary:
 	}
 
 func _process(delta: float) -> void:
+	if adaptive_render_scale_enabled:
+		var _vp: Viewport = get_viewport()
+		if _vp != null:
+			var _spd: float = _flight_speed if _flight_speed != null else 0.0
+			var _t: float = clampf(_spd / maxf(render_scale_speed_reference, 0.001), 0.0, 1.0)
+			var _target_scale: float = lerpf(render_scale_max, render_scale_min, _t)
+			var _cur: float = _vp.scaling_3d_scale if _vp.scaling_3d_scale > 0.0 else render_scale_max
+			_vp.scaling_3d_scale = lerpf(_cur, _target_scale, clampf(delta * render_scale_smooth, 0.0, 1.0))
+
 	if _restart_pending:
 		_restart_timer -= delta
 		if _restart_timer <= 0.0:
 			_restart_pending = false
 			_restart()
 		return
+	if Input.is_action_just_pressed("restart"):
+		VoidraLog.info("VEHICLE", "manual_restart", {"total_progress": snappedf(_total_progress, 0.1)})
+		_restart()
+		return
 	if not _alive:
 		return
 	_had_collision_this_frame = false
 	if _collision_system and _collision_system.has_method("tick_cooldowns"):
 		_collision_system.call("tick_cooldowns", delta)
-	else:
-		for id in _collision_cooldowns.keys():
-			_collision_cooldowns[id] -= delta
-			if _collision_cooldowns[id] <= 0.0:
-				_collision_cooldowns.erase(id)
-		for id in _obstacle_pair_cooldowns.keys():
-			_obstacle_pair_cooldowns[id] -= delta
-			if _obstacle_pair_cooldowns[id] <= 0.0:
-				_obstacle_pair_cooldowns.erase(id)
 	_update_lane_spacing()
 
 	# Arma: disparo contínuo, limitado pelo cooldown (5 tiros/s por padrão).
 	if _weapon_system and _weapon_system.has_method("tick"):
 		_weapon_system.call("tick", delta)
-	else:
-		_weapon_cooldown_timer = maxf(_weapon_cooldown_timer - delta, 0.0)
-		if Input.is_action_pressed("fire"):
-			fire_weapon()
 	# Estatísticas de custo por frame (janela deslizante de 2 s) — sem arestas.
 	_perf_frame_count += 1
 	_perf_frame_time_sum += delta
@@ -1409,7 +1161,6 @@ func _process(delta: float) -> void:
 			"speed": snappedf(_flight_speed, 0.01),
 			"alive": _alive
 		})
-
 	# Controle de velocidade: boost/freio/turbo/coast/lerp.
 	if _flight_control_system and _flight_control_system.has_method("tick"):
 		_flight_control_system.call("tick", delta)
@@ -1447,7 +1198,18 @@ func _process(delta: float) -> void:
 	# A distância percorrida continua apenas em _total_progress (score/checkpoint).
 	_total_progress += _flight_speed * delta
 	_travel_distance = _total_progress
-	danger_level = clampf(_total_progress * danger_ramp_per_100m / 100.0, 0.0, 100.0)
+	var _raw_danger := _total_progress * danger_ramp_per_100m / 100.0
+	if danger_extreme_enabled and _raw_danger > 100.0:
+		var _over := _raw_danger - 100.0
+		danger_level = 100.0 + _over * pow(danger_extreme_base, _over / 10.0)
+		# Escala extrema: usa exports para piso/teto
+		var _df := danger_level / 100.0
+		if _df > 1.0:
+			var _extreme_over := _df - 1.0
+			_danger_freq_mult = clampf(danger_freq_at_100 / (1.0 + _extreme_over * danger_extreme_freq_exponent), danger_freq_extreme_floor, danger_freq_at_100)
+			_danger_speed_mult = clampf(danger_speed_at_100 + _extreme_over * danger_extreme_speed_growth, danger_speed_at_100, danger_speed_extreme_ceiling)
+	else:
+		danger_level = clampf(_raw_danger, 0.0, 100.0)
 	_mark_danger_100_reached()
 	_apply_danger_scaling()
 	_update_sector()
@@ -1474,16 +1236,6 @@ func _process(delta: float) -> void:
 
 	if _score_system and _score_system.has_method("tick"):
 		_score_system.call("tick", delta)
-	else:
-		_score = int(_total_progress) * _multiplier
-		Globals.score = _score
-		if _score != _last_emitted_score:
-			_last_emitted_score = _score
-			Globals.score_changed.emit(_score)
-		if _total_progress >= _next_checkpoint:
-			_multiplier = mini(_multiplier + 1, 5)
-			_next_checkpoint += checkpoint_interval
-			Globals.checkpoint_reached.emit()
 
 	# Collision detection com varredura de segmento (swept sphere).
 	if _world_flow_system and _world_flow_system.has_method("sweep_ship_collisions"):
@@ -1519,17 +1271,6 @@ func _process(delta: float) -> void:
 	# Recovery: every 3s without collision recover 2 of collision meter.
 	_update_collision_recovery(delta)
 
-	# Despawn safe_to_free; run before maintain; filter queued.
-	if _asteroid_spawner and _asteroid_spawner.has_method("despawn"):
-		_asteroid_spawner.call("despawn", delta, obstacles)
-	else:
-		_despawn_old_obstacles(delta, obstacles)
-
-	# Maintain obstacle count ahead
-	if _asteroid_spawner and _asteroid_spawner.has_method("maintain"):
-		_asteroid_spawner.call("maintain", obstacles)
-	else:
-		_maintain_obstacle_count(obstacles)
 
 	# Spawner de meteoros: cadência, cull por raio, HUD e áudio.
 	if _meteor_spawner and _meteor_spawner.has_method("update"):
@@ -1641,12 +1382,6 @@ func _clear_transients() -> void:
 	if _impact_system and _impact_system.has_method("clear_transients"):
 		_impact_system.call("clear_transients")
 		return
-	for node in get_tree().get_nodes_in_group("debris"):
-		if is_instance_valid(node) and node.has_method("return_to_pool"):
-			node.call("return_to_pool")
-	for node in get_tree().get_nodes_in_group("impact_flash"):
-		if is_instance_valid(node) and node.has_method("return_to_pool"):
-			node.call("return_to_pool")
 
 ## No impacto o estilhaço se divide em 1–3 pedaços menores (sem recursão).
 ## Cada pedaço herda a forma e encolhe gradualmente até sumir.
@@ -1658,8 +1393,7 @@ func _spawn_debris(body: BodyProperties, at: Vector3, vel: Vector3, omega: Vecto
 func _random_debris_velocity(p_max_speed: float) -> Vector3:
 	if _impact_system and _impact_system.has_method("random_debris_velocity"):
 		return _impact_system.call("random_debris_velocity", p_max_speed)
-	var dir := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
-	return dir * randf_range(0.0, maxf(p_max_speed, 0.001))
+	return Vector3.ZERO
 
 ## Fragmentação: estilhaços fora do grupo "obstacle" (não causam dano).
 func _spawn_fragments(body: BodyProperties, center: Vector3, normal: Vector3,
@@ -1672,75 +1406,36 @@ func _load_high_score() -> void:
 	if _run_state_system and _run_state_system.has_method("load_high_score"):
 		_run_state_system.call("load_high_score")
 		return
-	var cfg := ConfigFile.new()
-	if cfg.load("user://voidra_highscore.cfg") == OK:
-		_high_score = int(cfg.get_value("score", "best", 0))
 
 func _run_elapsed_s(now_ms: int = -1) -> float:
 	if _run_state_system and _run_state_system.has_method("run_elapsed_s"):
 		return float(_run_state_system.call("run_elapsed_s", now_ms))
-	if _run_start_ms <= 0:
-		return 0.0
-	var ms := Time.get_ticks_msec() if now_ms < 0 else now_ms
-	return maxf(float(ms - _run_start_ms) / 1000.0, 0.0)
+	return 0.0
 
 func _begin_run_telemetry() -> void:
 	if _run_state_system and _run_state_system.has_method("begin_run_telemetry"):
 		_run_state_system.call("begin_run_telemetry")
 		return
-	_run_seq += 1
-	_run_start_ms = Time.get_ticks_msec()
-	_run_id = "run_%d_%d" % [_run_start_ms, _run_seq]
-	_time_to_danger_100_ms = -1
-	_time_to_collision_max_ms = -1
-	_game_over_reason = ""
-	_game_over_at_ms = -1
-	_danger_100_reached = false
-	_collision_max_reached = false
-	_game_over_emitted = false
 
 func telemetry_snapshot() -> Dictionary:
 	if _run_state_system and _run_state_system.has_method("telemetry_snapshot"):
 		return _run_state_system.call("telemetry_snapshot")
-	var now_ms := Time.get_ticks_msec()
-	var elapsed := _run_elapsed_s(now_ms)
-	var danger_meter := clampf(danger_level, 0.0, 100.0)
-	var collision_meter := clampf(_collision_meter, 0.0, collision_meter_max)
-	var collision_max := maxf(collision_meter_max, 0.001)
-	return {
-		"danger": {"level": snappedf(danger_meter, 0.01), "level_max": 100.0, "percent": snappedf(danger_meter, 0.01), "in_critical_zone": danger_meter >= DANGER_CRITICAL_ZONE},
-		"collision": {"meter": snappedf(collision_meter, 0.01), "meter_max": snappedf(collision_meter_max, 0.01), "percent": snappedf((collision_meter / collision_max) * 100.0, 0.01)},
-		"run": {"run_id": _run_id, "started_at_ms": _run_start_ms, "elapsed_s": snappedf(elapsed, 0.001)}
-	}
+	return {}
 
 func _mark_danger_100_reached() -> void:
 	if _run_state_system and _run_state_system.has_method("mark_danger_100_reached"):
 		_run_state_system.call("mark_danger_100_reached")
 		return
-	if _danger_100_reached or danger_level < 100.0:
-		return
-	_danger_100_reached = true
-	_time_to_danger_100_ms = Time.get_ticks_msec()
 
 func _mark_collision_max_reached() -> void:
 	if _run_state_system and _run_state_system.has_method("mark_collision_max_reached"):
 		_run_state_system.call("mark_collision_max_reached")
 		return
-	if _collision_max_reached or _collision_meter < collision_meter_max:
-		return
-	_collision_max_reached = true
-	_time_to_collision_max_ms = Time.get_ticks_msec()
 
 func _update_high_score() -> void:
 	if _run_state_system and _run_state_system.has_method("update_high_score"):
 		_run_state_system.call("update_high_score")
 		return
-	if _score > _high_score:
-		_high_score = _score
-		var cfg := ConfigFile.new()
-		cfg.set_value("score", "best", _high_score)
-		cfg.save("user://voidra_highscore.cfg")
-	Globals.high_score = _high_score
 
 func _die(cause: String) -> void:
 	if _game_over_emitted:
@@ -1788,13 +1483,6 @@ func _restart() -> void:
 	_target_offset = Vector3.ZERO
 	if _score_system and _score_system.has_method("reset"):
 		_score_system.call("reset")
-	else:
-		_multiplier = 1
-		_next_checkpoint = checkpoint_interval
-		_total_progress = 0.0
-		_score = 0
-		_last_emitted_score = -1
-		Globals.score = 0
 	if _ship:
 		_ship.position = Vector3.ZERO
 	_prev_ship_pos = Vector3.ZERO

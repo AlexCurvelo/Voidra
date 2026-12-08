@@ -1,10 +1,10 @@
 # Voidra
 
-**Voidra** é um protótipo de jogo arcade 3D de voo espacial, desenvolvido em Godot. Pilote uma nave por um campo de asteroides e meteoros, acelere ou freie para escapar de colisões e atravesse checkpoints para aumentar o multiplicador de pontuação.
+**Voidra** é um jogo arcade 3D de nave no espaço (Godot 4.7.2). Você desvia de asteroides/meteoros, acelera/freia, e ganha pontos passando checkpoints.
 
 ## Estado do projeto
 
-O projeto está em desenvolvimento como protótipo jogável. O portão G2 — confirmar por playtest que o jogo é divertido por dois minutos — continua pendente de validação humana após as alterações atuais. Consulte [`CHECKLIST-JOGO.md`](CHECKLIST-JOGO.md) para o estado das fases e [`GDD-VOIDRA.md`](GDD-VOIDRA.md) para o design do MVP.
+**Estado:** protótipo jogável em desenvolvimento. Falta validar o portão G2 (divertido por 2 minutos) em playtest humano. Veja [CHECKLIST-JOGO.md](CHECKLIST-JOGO.md) e [GDD-VOIDRA.md](GDD-VOIDRA.md).
 
 ## Requisitos
 
@@ -26,7 +26,7 @@ O projeto está em desenvolvimento como protótipo jogável. O portão G2 — co
 | Turbo | T + Shift |
 | Alternar piloto de IA | Tab |
 
-O jogo usa uma grade de movimento 72×72, checkpoints que elevam o multiplicador e um medidor de colisão: impactos válidos aumentam o medidor; colisões deixam de ser seguras quando ele chega a 100.
+O jogo usa uma grade de movimento 96×96, checkpoints que elevam o multiplicador e um medidor de colisão: impactos válidos aumentam o medidor; colisões deixam de ser seguras quando ele chega a 100.
 
 ## Estrutura
 

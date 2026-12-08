@@ -63,7 +63,7 @@
 
 - [x] Movimento automático ao longo da spline (Path3D + PathFollow3D)
 - [x] Entrada modular: teclado, Xbox 360, mouse e touch (input_manager.gd)
-- [x] 9 faixas (grade 3×3) com interpolação suave
+- [x] Grade 96×96 com movimento suave (não volta ao centro; recovery suave no impacto)
 - [x] Controlador de IA (Tab) — zero latência, simula input
 - [x] Fast play interface (TCP 7777) — JSON, ~1-10ms, testada
 - [x] Obstáculos por raio da câmera, cull por frustum

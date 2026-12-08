@@ -76,6 +76,7 @@ theme_override_constants/separation = 8
 
 [node name="Gem" type="ColorRect" parent="OverlayRoot/StatsPanel/Stats/Head" unique_id=1421996404]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(14, 14)
 layout_mode = 2
 mouse_filter = 2

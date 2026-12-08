@@ -4,107 +4,206 @@ class_name MovementSystem
 
 var controller: Node3D = null
 
+## A nave não volta ao centro ao soltar a direção: a faixa escolhida fica.
+## Suavização da posição final da nave (1/s; maior = responde mais rápido, menor = mais suave).
+@export var ship_position_smooth: float = 9.0
+## Tempo (s) para o controle voltar suavemente após colisão/stun.
+@export var control_recovery_time: float = 0.6
+## Autoridade lateral mínima no início da recuperação (menor = mais suave).
+@export var recovery_input_scale_min: float = 0.25
+## Força da mola no início da recuperação (1.0 = não perde força; menor = a
+## nave fica "pesada" por um instante e depois volta ao normal).
+@export var recovery_spring_scale_min: float = 0.6
+# Manobra: escala com a velocidade da frente, com teto para nao ficar descontrolado no turbo.
+## Velocidade mínima de manobra (proporção do cruzeiro).
+@export var maneuver_speed_min_ratio: float = 0.5
+## Velocidade máxima de manobra (proporção do cruzeiro).
+@export var maneuver_speed_max_ratio: float = 2.0
+
+@export_group("Atrito lateral por modo")
+## Quanto do atrito entra no amortecedor (0 = nada; 1 = atrito × amortecedor).
+## Valores altos demais deixam a nave "arrastando" até a faixa em vez de travar nela.
+@export var friction_damping_share: float = 0.5
+## Atrito lateral no cruzeiro (maior = menos derrapagem).
+@export var lateral_friction_cruise: float = 3.5
+## Atrito lateral no boost (maior = menos derrapagem).
+@export var lateral_friction_boost: float = 2.5
+## Atrito lateral no turbo (maior = menos derrapagem).
+@export var lateral_friction_turbo: float = 2.0
+## Atrito lateral no freio (maior = menos derrapagem).
+@export var lateral_friction_brake: float = 4.5
+
+@export_group("Zona Morta (Stick)")
+## Zona morta interna: comandos abaixo disso viram zero (10%).
+@export var inner_deadzone: float = 0.10
+## Zona morta externa: satura o comando no máximo antes da borda física (5%).
+@export var outer_deadzone: float = 0.05
+## Zona morta axial: ignora eixos com magnitude mínima (8%).
+@export var axial_deadzone: float = 0.08
+
+@export_group("Controle de direção por modo")
+## Sensibilidade da direção (esquerda/direita e cima/baixo) no cruzeiro.
+@export var steer_gain_cruise: float = 1.3
+## Sensibilidade da direção no boost (menor = mais contido).
+@export var steer_gain_boost: float = 1.1
+## Sensibilidade da direção no turbo (menor = mais contido).
+@export var steer_gain_turbo: float = 1.0
+## Sensibilidade da direção no freio.
+@export var steer_gain_brake: float = 1.3
+
+var _recovery_timer: float = 0.0
+var _was_stunned: bool = false
+
 
 func configure(p_controller: Node3D) -> void:
 	controller = p_controller
+
+
+func _steer_deadzone(v: float) -> float:
+	## Remapeia o curso útil do analógico para 0..1: abaixo da zona morta é 0,
+	## acima da zona morta externa satura em 1.0. Antes o curso cheio era
+	## multiplicado por (1 - outer_deadzone) e o comando máximo ficava em 0.95.
+	var a := absf(v)
+	var inner: float = maxf(inner_deadzone, axial_deadzone)
+	if a <= inner:
+		return 0.0
+	var span: float = maxf(1.0 - inner - outer_deadzone, 0.01)
+	var normalized: float = clampf((a - inner) / span, 0.0, 1.0)
+	return signf(v) * normalized
 
 
 func tick(delta: float) -> void:
 	var c := controller
 	if c == null:
 		return
-		# Stun: player loses control temporarily after collision
-		var lateral_input := 0.0
-		var vertical_input := 0.0
-		if c._stun_timer > 0.0:
-			c._stun_timer -= delta
-			c._repeat_x = 0.0
-			c._repeat_y = 0.0
+
+	# Stun: player loses control temporarily after collision
+	var lateral_input := 0.0
+	var vertical_input := 0.0
+	var stunned: bool = c._stun_timer > 0.0
+	if stunned:
+		# Nunca deixa o stun ficar negativo (evita "controle travado" por erro de soma).
+		c._stun_timer = maxf(0.0, c._stun_timer - delta)
+		c._repeat_x = 0.0
+		c._repeat_y = 0.0
+		_was_stunned = true
+		# nao guarda velocidade lateral residual -> volta suave ao centro/faixa
+		var vel_decay := clampf(2.0 * delta, 0.0, 1.0)
+		c._vel_x = lerpf(c._vel_x, 0.0, vel_decay)
+		c._vel_y = lerpf(c._vel_y, 0.0, vel_decay)
+	else:
+		if _was_stunned:
+			_was_stunned = false
+			_recovery_timer = control_recovery_time
+			# ao sair do stun, re-alinha casco ao horizonte suavemente
+			var hull: Node = c._ship.get_node_or_null("Hull") if c._ship else null
+			if hull and hull.has_method("disarm_drift"):
+				hull.call("disarm_drift")
+		if _recovery_timer > 0.0:
+			_recovery_timer = maxf(0.0, _recovery_timer - delta)
+		# Estabilizar/reset drift (L3 / Z).
+		if InputMap.has_action("stabilize") and Input.is_action_just_pressed("stabilize"):
+			var hull_s: Node = c._ship.get_node_or_null("Hull") if c._ship else null
+			if hull_s and hull_s.has_method("disarm_drift"):
+				hull_s.call("disarm_drift")
+		# Um toque = uma faixa; segurar = atravessa a grade (12x12) sem exigir 11 toques.
+		var step_x := 0
+		var step_y := 0
+		if Input.is_action_just_pressed("move_left"):
+			step_x = -1
+			c._repeat_x = c._lane_step_interval(0)
+		elif Input.is_action_just_pressed("move_right"):
+			step_x = 1
+			c._repeat_x = c._lane_step_interval(0)
+		elif Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right"):
+			c._repeat_x -= delta
+			if c._repeat_x <= 0.0:
+				step_x = -1 if Input.is_action_pressed("move_left") else 1
+				c._repeat_x = c._lane_step_interval(0)
 		else:
-			# Um toque = uma faixa; segurar = atravessa a grade (12x12) sem exigir 11 toques.
-			var step_x := 0
-			var step_y := 0
-			if Input.is_action_just_pressed("move_left"):
-				step_x = -1
-				c._repeat_x = c._lane_step_interval(0)
-			elif Input.is_action_just_pressed("move_right"):
-				step_x = 1
-				c._repeat_x = c._lane_step_interval(0)
-			elif Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right"):
-				c._repeat_x -= delta
-				if c._repeat_x <= 0.0:
-					step_x = -1 if Input.is_action_pressed("move_left") else 1
-					c._repeat_x = c._lane_step_interval(0)
-			else:
-				c._repeat_x = 0.0
+			c._repeat_x = 0.0
 
-			if Input.is_action_just_pressed("move_up"):
-				step_y = 1
+		if Input.is_action_just_pressed("move_up"):
+			step_y = 1
+			c._repeat_y = c._lane_step_interval(1)
+		elif Input.is_action_just_pressed("move_down"):
+			step_y = -1
+			c._repeat_y = c._lane_step_interval(1)
+		elif Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down"):
+			c._repeat_y -= delta
+			if c._repeat_y <= 0.0:
+				step_y = 1 if Input.is_action_pressed("move_up") else -1
 				c._repeat_y = c._lane_step_interval(1)
-			elif Input.is_action_just_pressed("move_down"):
-				step_y = -1
-				c._repeat_y = c._lane_step_interval(1)
-			elif Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down"):
-				c._repeat_y -= delta
-				if c._repeat_y <= 0.0:
-					step_y = 1 if Input.is_action_pressed("move_up") else -1
-					c._repeat_y = c._lane_step_interval(1)
-			else:
-				c._repeat_y = 0.0
+		else:
+			c._repeat_y = 0.0
 
-			var lane_changed := false
-			if step_x != 0:
-				c._lane_x = clampi(c._lane_x + step_x, 0, c.grid_columns - 1)
-				c._log_lane_input("move_left" if step_x < 0 else "move_right")
-				lane_changed = true
-			if step_y != 0:
-				c._lane_y = clampi(c._lane_y + step_y, 0, c.grid_rows - 1)
-				c._log_lane_input("move_up" if step_y > 0 else "move_down")
-				lane_changed = true
-			if lane_changed:
-				c._refresh_lethal_on_lane_margin()
-			# Eixos contínuos do módulo Steering enquanto a tecla está pressionada.
-			if Input.is_action_pressed("move_left"):
-				lateral_input = -1.0
-			elif Input.is_action_pressed("move_right"):
-				lateral_input = 1.0
-			if Input.is_action_pressed("move_up"):
-				vertical_input = 1.0
-			elif Input.is_action_pressed("move_down"):
-				vertical_input = -1.0
-		if c._flight:
-			c._flight.set_steer(lateral_input, vertical_input)
+		var lane_changed := false
+		if step_x != 0:
+			c._lane_x = clampi(c._lane_x + step_x, 0, c.grid_columns - 1)
+			c._log_lane_input("move_left" if step_x < 0 else "move_right")
+			lane_changed = true
+		if step_y != 0:
+			c._lane_y = clampi(c._lane_y + step_y, 0, c.grid_rows - 1)
+			c._log_lane_input("move_up" if step_y > 0 else "move_down")
+			lane_changed = true
+		if lane_changed:
+			c._refresh_lethal_on_lane_margin()
+		# Eixos contínuos do módulo Steering enquanto a tecla está pressionada.
+		# Usa força (analog): joystick parcial = comando parcial; teclado = cheio.
+		var lateral_sign := 0.0
+		var lateral_mag := 0.0
+		if Input.is_action_pressed("move_left"):
+			lateral_mag = maxf(lateral_mag, Input.get_action_strength("move_left"))
+			lateral_sign = -1.0
+		elif Input.is_action_pressed("move_right"):
+			lateral_mag = maxf(lateral_mag, Input.get_action_strength("move_right"))
+			lateral_sign = 1.0
+		lateral_input = _steer_deadzone(lateral_sign * lateral_mag)
+		var vertical_sign := 0.0
+		var vertical_mag := 0.0
+		if Input.is_action_pressed("move_up"):
+			vertical_mag = maxf(vertical_mag, Input.get_action_strength("move_up"))
+			vertical_sign = 1.0
+		elif Input.is_action_pressed("move_down"):
+			vertical_mag = maxf(vertical_mag, Input.get_action_strength("move_down"))
+			vertical_sign = -1.0
+		vertical_input = _steer_deadzone(vertical_sign * vertical_mag)
+	if c._flight:
+		c._flight.set_steer(lateral_input, vertical_input)
 
-		# Target offset with clamp for the expanded grid area
-		var bounds: Vector2 = c.lane_bounds()
-		var target: Vector3 = c.lane_offset(c._lane_x, c._lane_y)
-		c._target_offset.x = clampf(target.x, -bounds.x, bounds.x)
-		c._target_offset.y = clampf(target.y, -bounds.y, bounds.y)
+	# Target offset with clamp for the expanded grid area
+	var bounds: Vector2 = c.lane_bounds()
+	var target: Vector2 = c.lane_offset(c._lane_x, c._lane_y)
+	c._target_offset.x = clampf(target.x, -bounds.x, bounds.x)
+	c._target_offset.y = clampf(target.y, -bounds.y, bounds.y)
 
-		# Inércia: mola/amortecedor em vez de lerp rígido. Os eixos do módulo
-		# Steering aumentam a resposta enquanto há input; sem input a mola
-		# continua levando a nave até a faixa escolhida.
-		# Manobra (X/Y) tem o mesmo teto da propulsão (Z): cruzeiro 12 u/s,
-		# boost 120 u/s, freio ~4 u/s. Antes era fixo em 30 u/s e não acompanhava o boost.
-		var maneuver_speed := maxf(c._flight_speed, 0.0)
-		c._maneuver_speed = maneuver_speed
-		if c._stun_timer <= 0.0:
-			var axes: Vector2 = c._flight.steer_axes() if c._flight else Vector2(1.0, 1.0)
-			var gain_x: float = 0.5 + 0.5 * absf(axes.x)
-			var gain_y: float = 0.5 + 0.5 * absf(axes.y)
-			var spring: float = c._flight.lane_spring if c._flight else 90.0
-			var damping_rate: float = c._flight.lane_damping if c._flight else 16.0
-			var ax: float = (c._target_offset.x - c._current_offset.x) * spring * gain_x - c._vel_x * damping_rate
-			var ay: float = (c._target_offset.y - c._current_offset.y) * spring * gain_y - c._vel_y * damping_rate
-			c._vel_x = clampf(c._vel_x + ax * delta, -maneuver_speed, maneuver_speed)
-			c._vel_y = clampf(c._vel_y + ay * delta, -maneuver_speed, maneuver_speed)
+	# Resposta imediata: nave vai direto para a faixa alvo (sem mola/lerp).
+	# Mantém recovery apenas como suavização de autoridade no stun (sem atrasar manobra).
+	var recovery_blend := 1.0
+	if control_recovery_time > 0.001:
+		recovery_blend = clampf(1.0 - _recovery_timer / control_recovery_time, 0.0, 1.0)
+	var recovery_scale := lerpf(recovery_input_scale_min, 1.0, recovery_blend)
+	c._maneuver_speed = maxf(c.speed, 0.1) * 2.0 * recovery_scale
+	if not stunned:
+		c._vel_x = 0.0
+		c._vel_y = 0.0
+		c._current_offset.x = c._target_offset.x
+		c._current_offset.y = c._target_offset.y
+	else:
+		# Durante stun, mantém só desaceleração suave do deslocamento residual.
+		var vel_decay := clampf(2.0 * delta, 0.0, 1.0)
+		c._vel_x = lerpf(c._vel_x, 0.0, vel_decay)
+		c._vel_y = lerpf(c._vel_y, 0.0, vel_decay)
 		c._current_offset.x += c._vel_x * delta
 		c._current_offset.y += c._vel_y * delta
 
-		# Apply offset to the ship (clamped to safe bounds)
-		if c._ship:
-			c._ship.position.x = clampf(c._current_offset.x, -bounds.x, bounds.x)
-			c._ship.position.y = clampf(c._current_offset.y, -bounds.y, bounds.y)
-			c._ship.position.z = 0.0
-			# Posição final do frame: origem da varredura no próximo frame.
-			c._prev_ship_pos = c._ship.global_position
+	# Apply offset to the ship (clamped to safe bounds)
+	# Resposta imediata: sem lerp, a nave vai direto para o alvo.
+	if c._ship:
+		var target_x := clampf(c._current_offset.x, -bounds.x, bounds.x)
+		var target_y := clampf(c._current_offset.y, -bounds.y, bounds.y)
+		c._ship.position.x = target_x
+		c._ship.position.y = target_y
+		c._ship.position.z = 0.0
+		# Posição final do frame: origem da varredura no próximo frame.
+		c._prev_ship_pos = c._ship.global_position

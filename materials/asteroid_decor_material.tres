@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/asteroid.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/base_color = Color(0.25, 0.28, 0.35, 0.55)
+shader_parameter/rim_strength = 0.08
+shader_parameter/emission_strength = 0.05

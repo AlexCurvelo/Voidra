@@ -1,21 +1,30 @@
 extends Node
 class_name SpawnerMeteoros
-## Spawner oficial dos meteoros — categoria nova, independente dos 6 tiers.
+## Spawner oficial dos meteoros — categoria nova, independente dos 8 tiers.
 ## Nasce fora da visão, mira a rota futura da nave, mantém rastro/alerta/áudio,
 ## recicla após sair do raio e fragmenta em cone quando o núcleo é atingido.
 
 const METEOR_SCRIPT = preload("res://scripts/gameplay/meteor.gd")
-const ALERT_SCRIPT = preload("res://scripts/ui/meteor_alert.gd")
+const ALERT_SCENE = preload("res://scenes/ui/meteor_alert.tscn")
 # const AUDIO_SCRIPT = preload("res://scripts/audio/meteor_audio.gd")  # audio removido a pedido do usuario
 
+## Liga/desliga o surgimento de meteoros.
 @export var enabled: bool = true
-@export var spawn_interval_min: float = 2.33  # 3× a frequência original (7–14 s)
+## Tempo mínimo entre um meteoro e outro.
+@export var spawn_interval_min: float = 2.33
+## Tempo máximo entre um meteoro e outro.
 @export var spawn_interval_max: float = 4.67
-@export var max_active: int = 18  # 3× o limite original (6)
+## Quantidade máxima de meteoros ativos ao mesmo tempo.
+@export var max_active: int = 18
+## Multiplicador mínimo de velocidade do meteoro.
 @export var speed_multiplier_min: float = 2.0
+## Multiplicador máximo de velocidade do meteoro.
 @export var speed_multiplier_max: float = 4.0
+## Distância à frente onde o meteoro nasce.
 @export var spawn_distance: float = 1000.0
+## Distância máxima antes de remover o meteoro.
 @export var despawn_radius: float = 1500.0
+## Distância atrás da nave para remover o meteoro.
 @export var despawn_behind: float = 180.0
 
 var controller: Node3D = null
@@ -31,16 +40,16 @@ var _exploded: int = 0
 var _last_spawn: Dictionary = {}
 var _alert: CanvasLayer = null
 # var _audio: Node = null  # audio removido
-static var _mat_meteor: StandardMaterial3D = null
-static var _mat_mineral: StandardMaterial3D = null
+static var _mat_meteor: ShaderMaterial = null
+static var _mat_mineral: ShaderMaterial = null
 
 
 func configure(p_controller: Node3D) -> void:
 	controller = p_controller
 	_rng.seed = maxi(1, absi(hash("voidra_meteor_spawner")))
 	_next_spawn = _rng.randf_range(2.0, maxf(spawn_interval_min, 3.0))
-	_alert = ALERT_SCRIPT.new()
-	_alert.name = "MeteorAlert"
+	# Alerta declarado como cena no editor (CanvasLayer layer=20 + Label estilizado).
+	_alert = ALERT_SCENE.instantiate()
 	add_child(_alert)
 	# _audio = AUDIO_SCRIPT.new()  # audio removido a pedido do usuario
 	# _audio.name = "MeteorAudio"
@@ -75,30 +84,15 @@ func _camera() -> Camera3D:
 	return null
 
 
-func _obstacle_parent() -> Node:
-	var root := get_tree().current_scene
-	if root:
-		return root
-	return get_node_or_null("/root/Main")
-
-
-func _material(mineral: bool) -> StandardMaterial3D:
+func _material(mineral: bool) -> ShaderMaterial:
 	if mineral:
 		if _mat_mineral == null:
-			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(1.0, 0.95, 0.45, 1.0)
-			m.emission = Color(1.0, 0.78, 0.12)
-			m.emission_energy_multiplier = 4.5
-			m.emission_enabled = true
-			_mat_mineral = m
+			var base := load("res://materials/meteor_mineral_material.tres") as ShaderMaterial
+			_mat_mineral = base.duplicate() as ShaderMaterial if base else ShaderMaterial.new()
 		return _mat_mineral
 	if _mat_meteor == null:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(1.0, 0.38, 0.12, 1.0)
-		m.emission = Color(1.0, 0.20, 0.02)
-		m.emission_energy_multiplier = 3.2
-		m.emission_enabled = true
-		_mat_meteor = m
+		var base := load("res://materials/meteor_material.tres") as ShaderMaterial
+		_mat_meteor = base.duplicate() as ShaderMaterial if base else ShaderMaterial.new()
 	return _mat_meteor
 
 
@@ -169,12 +163,9 @@ func spawn_ahead(distance: float = -1.0, variant: String = "",
 	var direction := (target - origin).normalized()
 	var speed := _cruise_speed() * mult
 	# `global_position` exige nó dentro da árvore; parenta antes de posicionar.
-	var parent := _obstacle_parent()
-	if parent:
-		if obs.get_parent() != parent:
-			if obs.get_parent():
-				obs.get_parent().remove_child(obs)
-			parent.add_child(obs)
+	# Reparent centralizado no controller (raiz da cena; spawner como fallback).
+	if controller and controller.has_method("attach_to_scene"):
+		controller.call("attach_to_scene", obs, self)
 	elif obs.get_parent() != self:
 		if obs.get_parent():
 			obs.get_parent().remove_child(obs)

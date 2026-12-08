@@ -42,3 +42,10 @@ assets/models/space_ship/
 .freebuff/
 .local/
 .mcp.json
+
+# Local MCP/tooling symlinks and configs
+addons/godot_mcp_server
+addons/godot_mcp_toolkit
+opencode.json
+.claude/
+test-project/

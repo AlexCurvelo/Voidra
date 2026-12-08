@@ -3,21 +3,15 @@ extends CPUParticles3D
 ## Um nó por impacto, reutilizado após `lifetime + 0,35 s`.
 
 var _timer: Timer
-var _visual_material: StandardMaterial3D
+var _visual_material: ShaderMaterial
 var _return_callback: Callable
 var _in_pool: bool = false
 
 func _ready() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.24, 0.24)
-	_visual_material = StandardMaterial3D.new()
-	_visual_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_visual_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	_visual_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_visual_material.albedo_color = Color.WHITE
-	_visual_material.vertex_color_use_as_albedo = true
-	_visual_material.emission_enabled = true
-	_visual_material.emission_energy_multiplier = 3.0
+	var base_mat := load("res://materials/impact_flash_material.tres") as ShaderMaterial
+	_visual_material = base_mat.duplicate() as ShaderMaterial if base_mat else ShaderMaterial.new()
 	quad.material = _visual_material
 	mesh = quad
 
@@ -51,7 +45,10 @@ func setup(at: Vector3, dir: Vector3, tint: Color, count: int = 18,
 	var c := tint
 	c.a = 1.0
 	color = c
-	_visual_material.emission = c
+	if _visual_material:
+		_visual_material.set_shader_parameter("flash_color", c)
+		_visual_material.set_shader_parameter("intensity", 3.0)
+		_visual_material.set_shader_parameter("fade", 1.0)
 	_return_callback = p_on_return
 	_in_pool = false
 	add_to_group("impact_flash")

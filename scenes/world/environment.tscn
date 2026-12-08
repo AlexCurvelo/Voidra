@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://bhrooq8clr5ha"]
+
+[ext_resource type="Environment" uid="uid://d4noqpgxg6g72" path="res://scenes/world/environment.tres" id="1_45ccj"]
+
+[node name="Environment" type="Node3D" unique_id=1741694745]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1082270519]
+environment = ExtResource("1_45ccj")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=2072276231]
+transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
+
+[node name="FillLight" type="OmniLight3D" parent="." unique_id=1482186907]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 0)
+light_energy = 0.5

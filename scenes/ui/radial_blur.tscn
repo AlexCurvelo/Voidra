@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://c1fw0dde572ky"]
+
+[ext_resource type="Script" uid="uid://db4vh7j3y8deu" path="res://scripts/ui/radial_blur_overlay.gd" id="1_4xf0c"]
+
+[node name="RadialBlurLayer" type="CanvasLayer" unique_id=111302932]
+
+[node name="ColorRect" type="ColorRect" parent="." unique_id=1328336472]
+script = ExtResource("1_4xf0c")

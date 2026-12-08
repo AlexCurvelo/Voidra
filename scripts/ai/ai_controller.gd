@@ -1,20 +1,24 @@
 extends Node
-## AI controller for Voidra MVP.
-## Takes over lane switching when enabled (Tab key).
-## Runs inside the game — zero network latency.
-## Lê grade, espaçamento e faixa atual do VehicleController (padrão 36x36).
+## Controlador de IA do Voidra.
+## Assume a troca de faixas quando ligado (tecla Tab).
+## Roda dentro do jogo — sem atraso de rede.
+## Lê grade, espaçamento e faixa atual do VehicleController (padrão 96x96).
 
+## Distância à frente para detectar perigo.
 @export var check_distance: float = 30.0
-@export var lane_neighborhood: int = 2  # faixas verificadas em volta de cada obstáculo (limitado)
+## Quantas faixas ao redor do obstáculo a IA considera ao desviar.
+@export var lane_neighborhood: int = 2
 
 var _enabled: bool = false
 var _ship: Node3D = null
 var _vehicle: Node = null
+## Espaçamento horizontal de faixa (reserva, se não vier do veículo).
 @export var spacing_fallback_x: float = 18.0
+## Espaçamento vertical de faixa (reserva, se não vier do veículo).
 @export var spacing_fallback_y: float = 12.0
 
 var _spacing: Vector2 = Vector2(18.0, 12.0)
-var _grid: Vector2i = Vector2i(36, 36)
+var _grid: Vector2i = Vector2i(96, 96)
 var _center: Vector2 = Vector2(17.5, 17.5)
 var _current_lane_x: int = 17
 var _current_lane_y: int = 17

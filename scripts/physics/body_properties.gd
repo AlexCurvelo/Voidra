@@ -10,25 +10,34 @@ class_name BodyProperties
 const INERTIA_REFERENCE_RADIUS := 0.6
 
 ## Escala linear do corpo (1 = referência).
+## Escala do corpo (1 = tamanho base).
 @export var scale: float = 1.0
 ## Densidade em kg por unidade de volume cúbica.
+## Densidade do corpo (afeta a massa).
 @export var density: float = 1.0
 ## Coeficiente de restituição (0 = gruda/amassa, 1 = elástico perfeito).
+## Quão “quicante” é o impacto (0 gruda, 1 elástico).
 @export var restitution: float = 0.55
 ## Rigidez: 0 = amassa fácil, 1 = praticamente indeformável.
+## Rigidez do corpo (0 amassa fácil, 1 muito rígido).
 @export var rigidity: float = 0.6
 ## Energia de impacto (J) acima da qual o corpo fragmenta.
+## Energia necessária para quebrar o corpo.
 @export var fragility: float = 3000.0
 ## Raio de colisão na escala 1.
+## Raio de colisão base.
 @export var radius: float = 0.6
 ## Número de módulos fundidos (núcleo + satélites).
+## Quantidade de partes/módulos do corpo.
 @export var parts: int = 1
 ## Tamanho linear de cada módulo (núcleo + satélites). É a fonte do volume:
 ## o corpo ocupa Σ tamanho³ (ver `part_volume_sum()`).
 ## Lista vazia = legado (todas as partes com tamanho 1,0).
+## Tamanho de cada parte.
 @export var part_sizes: Array[float] = []
 ## Modelo de cada módulo: 0..5 = `Aster_Small_1..6`.
 ## Lista vazia = legado (formas na ordem padrão dos modelos).
+## Forma/modelo de cada parte.
 @export var part_shapes: Array[int] = []
 
 func volume() -> float:

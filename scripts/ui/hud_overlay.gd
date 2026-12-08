@@ -25,6 +25,8 @@ var controller = null
 @onready var _minimap: VoidraMinimap = %Minimap
 @onready var _maneuver_list: VBoxContainer = %Maneuvers
 @onready var _status_lbl: Label = %Status
+var _aim_reticle: Control = null
+var _aim_reticle_home: Vector2 = Vector2.ZERO
 
 var _run_time := 0.0
 var _max_speed := 0.0
@@ -39,12 +41,30 @@ func configure(c) -> void:
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_gem.visible = false  # linha verde removida
 	_minimap.hud = self
+	_aim_reticle = get_node_or_null("%AimReticle") as Control
+	if _aim_reticle:
+		_aim_reticle_home = _aim_reticle.position
 	if not Globals.checkpoint_reached.is_connected(_on_checkpoint):
 		Globals.checkpoint_reached.connect(_on_checkpoint)
 	if not Globals.player_died.is_connected(_on_player_died):
 		Globals.player_died.connect(_on_player_died)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		get_tree().paused = not get_tree().paused
+		_status_lbl.visible = get_tree().paused
+		_status_lbl.text = "PAUSADO" if get_tree().paused else ""
+		get_viewport().set_input_as_handled()
+	elif get_tree().paused and event.is_action_pressed("restart"):
+		# Despausa antes de reiniciar para o fluxo normal funcionar.
+		get_tree().paused = false
+		_status_lbl.visible = false
+		_status_lbl.text = ""
 
 
 func reset() -> void:
@@ -60,6 +80,11 @@ func reset() -> void:
 
 
 func _process(delta: float) -> void:
+	_gem.visible = false  # nunca mostrar linha verde
+	if get_tree().paused:
+		_status_lbl.visible = true
+		_status_lbl.text = "PAUSADO"
+		return
 	if controller == null:
 		_status_lbl.visible = true
 		_status_lbl.text = "SEM CONTROLADOR"
@@ -103,14 +128,30 @@ func _process(delta: float) -> void:
 	_mult_lbl.text = "MULT ×%d" % ctrl.current_multiplier()
 
 	var t: float = clampf(meter / 100.0, 0.0, 1.0)
+	_gem.visible = false  # linha verde removida
 	_gem.color = Color(0.2, 1.0, 0.35).lerp(Color(1.0, 0.15, 0.1), t)
 	_vignette.modulate.a = clampf(t * 0.45 + _flash * 0.45, 0.0, 0.7)
 
 	_progress.value = minf(total, PROGRESS_DISTANCE)
 
+	_update_aim_reticle()
+
 	_status_lbl.visible = not alive
 	_status_lbl.text = "REINICIANDO"
 	_minimap.queue_redraw()
+
+
+func _update_aim_reticle() -> void:
+	if _aim_reticle == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.has_method("get_aim_offset") and cam.has_method("is_aim_mode"):
+		var offset: Vector2 = cam.call("get_aim_offset")
+		var radius := 120.0
+		_aim_reticle.position = _aim_reticle_home + offset * radius
+		_aim_reticle.visible = bool(cam.call("is_aim_mode")) or offset.length() > 0.01
+	else:
+		_aim_reticle.visible = false
 
 
 func _format_time(t: float) -> String:

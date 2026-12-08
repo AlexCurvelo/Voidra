@@ -102,7 +102,7 @@ vão no TCP para o radar/HUD.
 
 Com o `far plane` ampliado para 1800 u e spawn no horizonte de 1100 u +
 4 s × velocidade, o monstro (diâmetro ~13,1 km, raio ~101 u) nasce longe e
-emerge em 3,5 s com fog exponencial; a cena também usa grade 72×72 e bursts de
+emerge em 3,5 s com fog exponencial; a cena também usa grade 96×96 e bursts de
 partículas em colisões e tiros. Corpos maiores que o teto de 2× a nave continuam
 fora do pool por decisão de gameplay.
 

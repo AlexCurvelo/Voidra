@@ -3,9 +3,12 @@ class_name Obstacle
 ## Obstáculo (asteroide) procedural simples: um corpo único, sem aglomeração.
 ## Guarda velocidade para refletir a reação ao ser atingido (3ª Lei de Newton).
 
-@export var mass: float = 1.0  # massa do obstáculo
-@export var radius: float = 0.6  # raio de colisão
+## Massa do obstáculo.
+@export var mass: float = 1.0
+## Tamanho do raio de colisão.
+@export var radius: float = 0.6
 ## false = detrito visual fora da grade navegável (preenche a tela, não causa dano).
+## Se ligado, este obstáculo causa dano.
 @export var lethal: bool = true
 var grid_lane: Vector2i = Vector2i(-1, -1)  # índice toroidal da grade (telemetria)
 ## Escala/densidade/restituição/rigidez compartilhadas com nave e estilhaços.
@@ -13,6 +16,7 @@ var body: BodyProperties = null
 var fragmented: bool = false  # destruído no impacto: não volta a colidir
 var velocity: Vector3 = Vector3.ZERO  # velocidade atual (m/s)
 ## No vácuo não há arrasto: toda a energia do impacto vira movimento/torque.
+## Arrasto por segundo (0 = sem arrasto no espaço).
 @export var drag_per_second: float = 0.0
 var tumble: TumbleIntegrator = null
 var tier: String = ""
@@ -22,6 +26,7 @@ var damage_level: int = 0
 var damage_meshes: Array[Mesh] = []
 var max_damage: int = 3
 ## Corpo encolhe e desaparece.
+## Tempo para encolher e sumir.
 @export var shrink_duration: float = 0.35
 var _shrinking: bool = false
 var _shrink_timer: float = 0.0
@@ -32,6 +37,7 @@ var sector: int = 0
 var hibernated: bool = false
 ## LOD visual: simplificado (apenas visibilidade).
 var lod_level: int = 1
+## Distância para simplificar/ocultar detalhe visual.
 @export var lod_distance: float = 700.0
 ## Surgimento suave no horizonte.
 var emerging: bool = false

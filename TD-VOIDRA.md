@@ -4,13 +4,13 @@
 **Projeto:** `/home/korwoo/projetos/demo`  
 **Engine:** Godot 4.7.2, GDScript  
 **Cena principal:** `res://scenes/main.tscn`  
-**Status:** MVP 3D em progresso; **void removido**; grade **72×72 aplicada**; spawns distantes com emergência suave; aglomerados irregulares e partículas de impacto
+**Status:** MVP 3D em progresso; **void removido**; grade **96×96 aplicada**; spawns distantes com emergência suave; aglomerados irregulares e partículas de impacto
 
 ---
 
 ## Estado atual (alinhado ao código, 2026-11-30)
 
-- **Grade/spawn:** `grid_columns=grid_rows=72`, passo 18×12 u (`bounds ±648/±432`), `obstacle_count=144`. Horizonte `1100 u + 4 s × v` (1148 u no cruzeiro, 1580 u no boost), `spawn_z_band=120 u`, piso `obstacle_spawn_min_ahead=750 u`, `camera_far=1800`.
+- **Grade/spawn:** `grid_columns=grid_rows=72`, passo 18×12 u (`bounds ±864/±576`), `obstacle_count=144`. Horizonte `1100 u + 4 s × v` (1148 u no cruzeiro, 1580 u no boost), `spawn_z_band=120 u`, piso `obstacle_spawn_min_ahead=750 u`, `camera_far=1800`.
 - **Faixa visível:** `obstacle_spawn_near=110`, `obstacle_near_fraction=0.12`, `obstacle_near_target=18`, `obstacle_near_min_tier=2`, `obstacle_near_tier_bias=0.70`.
 - **Asteroides:** 6 tiers (`micro/pequeno/medio/grande/gigante/monstro`), **2–6 partes** por tier, escala 0,5–2× nave, densidade 7–14, `spawn_template_count=8` por tier (48 templates), com `avg_interval_s` por tier (micro 2s, pequeno 3s, médio 5s, grande 8s, gigante 20s, monstro 45s). Tamanho vem de escala/diâmetro alvo/núcleo, não de peças grandes.
 - **Emergência/LOD/hibernação:** `spawn_emerge_seconds=3.5`, `hibernation_distance=500`, `lod_distance=700`. Fog exponencial (`fog_density=0.0018`).
@@ -22,7 +22,7 @@
 
 ## 1. Escopo
 
-Voidra: corredor espacial 3D em spline, grade 72×72 de lanes, obstáculos, checkpoint (só multiplicador) e **collision meter**.
+Voidra: corredor espacial 3D em spline, grade 96×96 de lanes, obstáculos, checkpoint (só multiplicador) e **collision meter**.
 **Sem void wall e sem timer.** Única morte/restart = `_collision_meter >= 100`.
 
 - `_collision_meter`
@@ -47,16 +47,16 @@ Main
 │     └─ AIController
 ├─ Sun
 ├─ FillLight
-└─ WorldEnvironment (background_mode=2 / BG_SKY, Sky + ShaderMaterial SkyStar, ambient, glow)
+└─ WorldEnvironment (background_mode=2 / BG_SKY, Sky + ShaderMaterial space_sky, ambient, glow)
 ```
 
 **Removido:** `VoidWall`, `BoxMesh_void`, `StandardMaterial3D_void`.
 
 **Obstáculos** `MeshInstance3D`, `class_name Obstacle` em `scripts/gameplay/obstacle.gd`, grupo `obstacle`, parent `/root/Main`.  
-**Câmera:** `camera_follow.gd`, `follow_distance=8`, `follow_height=4`, `look_ahead=15`, `ship_forward=-_ship.global_transform.basis.z`, `global_position=ship_pos - forward*(8 + _z_lag) + (0,4,0)`, `look_at(ship_pos + forward*15, UP)`.
+**Câmera:** `camera_follow.gd` (refeita em 2026-12-07), `follow_distance=11`, `follow_height=3.2`, `ship_screen_offset_deg=6`, frente fixa `TRACK_FORWARD=+Z`. Posição: `ship_pos - forward*(follow_distance + _z_lag) + (0, follow_height, 0)` com X/Z **exatos** e só Y suavizado; `back` é clampado em `[min_follow_distance, follow_distance + max_boost_lag]`. Orientação: `view_pitch = atan2(dy, back) - deg(ship_screen_offset_deg)` e `look_at(cam + Vector3(0,-sin,cos))` — a nave fica sempre no mesmo ponto da tela, sem depender de `look_ahead` (removido).
 **Sensação de velocidade:** `base_fov=75`, `boost_fov_delta=+8`, `brake_fov_delta=-5`, `boost_z_lag=1.5`, `brake_z_lag=0.5`, `fov_response=4`, `position_response=6`. O alvo de lag/FOV vem de `_boosting`, `_braking` ou `_stun_timer>0` do `Follower`; X/Y seguem a nave sem atraso e o avanço em Z permanece intacto.
 
-**Fundo:** `WorldEnvironment` + `background_mode=2` (`BG_SKY`), `Sky` com `ShaderMaterial` apontando para `res://assets/sky/SkyStar.gdshader`; não há void. `R_bg` não criado; fundo atual cobre render, culling separado.
+**Fundo:** `WorldEnvironment` + `background_mode=2` (`BG_SKY`), `Sky` com `ShaderMaterial` apontando para `res://shaders/space_sky.gdshader`; sem texturas. Controles no Inspetor: `sky_color`, `star_density`, `star_brightness`, `star_threshold`, `star_size`, `speed_lines`, `speed_line_stretch`. `R_bg` não criado; fundo atual cobre render, culling separado.
 
 ---
 
@@ -161,9 +161,9 @@ despawn_behind=180.0
 
 ### Lanes / área
 
-- **72×72**: `_lane_x/_lane_y`, `0..71`, centro entre 35 e 36 (`_lane_center=35.5`); início na faixa `(35,35)`.
+- **96×96**: `_lane_x/_lane_y`, `0..71`, centro entre 35 e 36 (`_lane_center=35.5`); início na faixa `(47,47)`.
 - `_update_lane_spacing`: `scale_x=clamp(viewport.x/1280,0.5,2)`, `scale_y=clamp(viewport.y/720,0.5,2)`.
-- `_lane_spacing_x=18*scale_x`, `_lane_spacing_y=12*scale_y` (grade 72×72 mantendo o passo 18/12; antes 6/4).
+- `_lane_spacing_x=18*scale_x`, `_lane_spacing_y=12*scale_y` (grade 96×96 mantendo o passo 18/12; antes 6/4).
 - `_target_offset=(lane-center)*spacing` (float).
 - `lane_bounds() = ±36*spacing_x`, `±36*spacing_y` → **±648 / ±432** em 1280x720 (área navegável e região letal ampliadas; antes ±324/±216).
 - Mola/amortecedor (`lane_spring=180`, `lane_damping=16`, ganho `0.5+0.5*|axis|`) substituiu o `lerp` rígido. O ganho maior faz a velocidade lateral alcançar o teto mesmo no boost.
@@ -186,7 +186,7 @@ despawn_behind=180.0
 `_ready` **sobrescreve** `track.curve` com `Curve3D` `(0,0,0) -> (0,0,track_length)`.  
 `progress += _flight_speed*delta`, `_total_progress += _flight_speed*delta`, `progress` loop `track_length`, `_total_progress` contínuo.  
 `_score=int(_total_progress)`, `Globals.score`, `Globals.score_changed.emit`.  
-**`_loops` removido.** A spline é 1D (`Curve3D`); a grade 72×72 é de **faixas**, não de loops da spline.
+**`_loops` removido.** A spline é 1D (`Curve3D`); a grade 96×96 é de **faixas**, não de loops da spline.
 
 ---
 
@@ -324,7 +324,7 @@ Considera o raio da esfera (6 offsets) para não sumir enquanto ainda está parc
 
 ### Speed lines (estrelas esticadas)
 
-`SkyStar.gdshader` recebe `speed_lines` (0..1) via `camera_follow.gd` a cada frame. `speed_lines = _flight_speed / (speed * boost_speed_ratio)` — cruzeiro ≈ 0,09, boost ≈ 0,99. O shader aplica anisotropia radial: `elongation = 1 + lines*9` (até 10×), `thinning = 1 + lines*2` (até 3×), com brilho compensado por `(1 + lines*1,8)/thinning`. A deriva azimutal **`star_movement` é constante** (`0,0008`, sem multiplicador de velocidade): mover em longitude faria o céu girar em torno da nave ao acelerar, então a sensação de velocidade vem apenas do esticamento radial. **Ponto de fuga fixo**: `const vec2 SPEED_LINES_CENTER = vec2(0.75, 0.5)` (= +Z da spline em lon/lat); o centro não é mais injetado pela câmera, pois seguir a inclinação do `look_at()` fazia os riscos girarem. Material localizado via `find_children("*", "WorldEnvironment")` em `call_deferred`.
+`shaders/space_sky.gdshader` recebe `speed_lines` e `speed_line_stretch` (0..1) via `camera_follow.gd` a cada frame. O shader estica levemente o campo de estrelas na direção da velocidade. Controles ficam no Inspetor (material do céu).
 
 ## 8.1 Tombamento livre sem torque (Dzhanibekov)
 
@@ -603,9 +603,17 @@ meter já validado.
   contra `AudioStream` nulo (o Voidra não usa áudio de motor).
 - `scripts/flight/voidra_flight_hub.gd`: `Node3D` filho de `Track/Follower`,
   com `rotation.y = PI` para converter o `-Z` do addon no `+Z` da pista.
-  `Engine.FuelRate=0` (sem combustível neste modo), `Steering.THRUSTED`,
-  `UsesEnergy=false`. Chama `process_physic_frame` na ordem exigida pelo addon
-  e converte a força do motor em `thrust_ratio()` (0..1).
+  Os módulos `FlightEngine`/`FlightSteering` são **nós da `scenes/main.tscn`**
+  (o hub só os referencia por `%FlightEngine`/`%FlightSteering`; não há
+  `preload`+`new()`). O hub cobre o contrato do addon (`setup(self)`,
+  `is_engine_working`, `engine_set_power`), chama `process_physic_frame` na ordem
+  exigida e converte a força do motor em `thrust_ratio()` (0..1).
+- `Engine.FuelRate=0` e `Steering.SteeringType=1` (`THRUSTED`), ambos no
+  Inspector. `UsesEnergy` fica **true**: o `_ready()` do `Engine.gd` do addon
+  reatribui `UsesEnergy = true`/`EnergyType = "fuel"` sempre, então o valor do
+  `.tscn` é redundante e um `false` no Inspector seria sobrescrito. O consumo é
+  neutralizado por `FuelRate=0` e por `request_energy()` do hub, que devolve
+  sempre `true` (propulsão ilimitada).
 - `VehicleController` usa `_flight_speed` com curva exponencial por tempo;
   `ship_vel` no cálculo de colisão usa `_flight_speed`, não `speed`.
 - Speed alvo: `speed * (min_ratio + (speed_ratio - min_ratio) * power)`; `speed_ratio=1` no cruzeiro/freio e `10.0` com Shift (até 120 u/s). Potência alvo: `cruise_power=1`, `brake_power=0` com Ctrl (mínimo 4,2 u/s); potência é aplicada direto e a velocidade segue **curva exponencial única** `v += (alvo - v) * (1 - exp(-3*delta/T))`, com `T=accel_time=0,30 s` na subida e `T=brake_time=0,45 s` na descida (~95% da mudança em T). O antigo `thrust_response=3/s` foi removido do host do addon para não haver lag duplo.
@@ -630,7 +638,7 @@ meter já validado.
 
 ## 14. Escalabilidade da grade
 
-A grade atual é **72×72** (5184 faixas), mas o custo por frame **não depende dela**:
+A grade atual é **96×96** (9216 faixas), mas o custo por frame **não depende dela**:
 
 - `grid_columns`/`grid_rows` são `@export` em `vehicle_controller.gd`; centro, offsets e
   `lane_bounds()` são derivados deles, sem constantes espalhadas.
@@ -650,19 +658,13 @@ lógica de decisão, spawn, colisão ou culling.
 
 ---
 
-## 16. Céu procedural (Procedural Sky Stars)
+## 16. Céu procedural (space_sky)
 
-- Asset **CC0 1.0** de MrPatientNiko (v1.0.0, 2026-08-18), baixado da Godot Asset Store e vendido em `assets/sky/` com `LICENSE.txt` + `NOTICE.md`.
-- `SkyStar.gdshader` (`shader_type sky`) copiado sem alterações: 3 camadas de estrelas + 1 camada de estrelas brilhantes, cintilação com fase/velocidade aleatórias por estrela, deriva lenta via `TIME`, sem texturas.
-- Em `scenes/main.tscn`: `ShaderMaterial` com os uniformes padrão (`space_color`, `space_blue`, `star_brightness=2.3`, `twinkle_speed=0.8`, `star_movement=0.0008`) → `Sky` → `Environment.background_mode=2`; `glow_enabled` existente realça as estrelas brilhantes.
-- Uniformes são configuráveis no Inspector; nenhum script foi adicionado e o custo é GPU-only.
-- Ajuste local para pontos menores: uniformes `star_size_scale=0,60`,
-  `bright_size_scale=0,70` e `bright_star_brightness=4,0` (antes hardcoded
-  `0,040/0,026/0,017/0,070` e `5×`).
-- Validação: `--editor --quit` limpo; captura do viewport em 1280×720 antes/depois
-  (harness removido) mostrou o maior componente branco caindo de **72 px para
-  27 px** (~62% menor) e área total de 697 px² para 183 px²; estrelas continuam
-  visíveis. Sessão GUI e headless contínuo sem `SCRIPT ERROR`/`ERROR:`.
+- Shader ativo: `res://shaders/space_sky.gdshader` (`shader_type sky`), sem texturas, custo GPU baixo.
+- Aplicado em `res://scenes/world/environment.tres` como `Sky` + `ShaderMaterial` (usado pelo `WorldEnvironment` da `main.tscn`), `background_mode=2`.
+- Controles na engine (Inspetor): `sky_color`, `star_density`, `star_brightness`, `star_threshold`, `star_size`, `speed_lines`, `speed_line_stretch`.
+- `camera_follow.gd` atualiza `speed_lines`/`speed_line_stretch` conforme velocidade (efeito de velocidade no céu).
+- Observação: referências antigas ao `SkyStar.gdshader`/`assets/sky/` são histórico; o shader atual é o `space_sky.gdshader`.
 
 ---
 
@@ -686,7 +688,7 @@ lógica de decisão, spawn, colisão ou culling.
 
 ## 17. Spawns e aglutinamento procedural (v1 / v2)
 
-Conceito do usuário integrado no GDD com adaptações ao projeto (grade real 72×72,
+Conceito do usuário integrado no GDD com adaptações ao projeto (grade real 96×96,
 checkpoint sem portal; combate à distância já existe na v2). Resumo técnico:
 
 - **v1 (implementado):** escala/densidade aleatórias em faixas `@export min/max`
@@ -1254,7 +1256,7 @@ Feito a pedido do usuário ("surgem muito próximo", "formato muito regular",
 arma permanecem intactos; só spawn e apresentação mudaram.
 
 - **Grade e horizonte:** `grid_columns=grid_rows=72` (passo 18×12 u,
-  `bounds ±648/±432`), `obstacle_count=144` (valor atual; 48 no rollout inicial), spawn a
+  `bounds ±864/±576`), `obstacle_count=144` (valor atual; 48 no rollout inicial), spawn a
   `1100 u + 4 s × v` (1148 u no cruzeiro, 1580 u turbo), `spawn_z_band=120 u`,
   piso `obstacle_spawn_min_ahead=750 u`, `camera_far=1800`, `lod_distance=700 u`.
   `spawn_monster` nasce a 1200 u (clamp 120–1500).
@@ -1366,3 +1368,25 @@ diâmetro, peças, casca/núcleo e arma dos asteroides não foram alterados.
 - **4. Preenchedor ausente (causa visual decisiva):** `_build_template_visual()` calculava `core_radius = chain_half * 0.92` quando `spread > 1.5`, mas só chamava `_build_shell_core()` sob `if shell` (`parts > LAYOUT_CHAIN_MAX_PARTS = 120`). Com 2–6 peças, `shell_core` era sempre `null`: restavam poucos módulos pequenos e espaçados. A condição passou a `if core_radius > 0.0`, criando um núcleo icosaédrico subdividido (320 triângulos, deformado pelos mesmos lobes) por trás dos módulos. Diâmetros/massa/raio de colisão não mudaram.
 - **Validação:** parse limpo nos 3 scripts; rescan + reload + play; TCP com 144 corpos, 17–25 na faixa visível, `speed = 12 u/s`, `target_power = 1.0`, `zmin` 35–68 u e nave viva; captura da cena com 29.587 px mudando ao ocultar os obstáculos (3,2% da tela; antes 5.966 px / 0,6%, apenas estrelas); nenhum erro de script na sessão. Avisos `spawn_ray_fallback` no horizonte são preexistentes e inofensivos.
 - **Operação:** a correção exige reiniciar a sessão F6 (ou o editor) — scripts e cena recarregados por `reload` no editor de desenvolvimento já estão válidos. Sem commit e sem push.
+
+## Atualização 2026-12-03
+
+**Movimento/câmera:**
+- `movement_system.gd`: suave, `recenter_on_release=false`, `ship_position_smooth`, `control_recovery_time` + decay de velocidade no stun.
+- `camera_follow.gd`: opção C (`_cam_pos` + sway oposto ao input).
+- `ship_tumble.gd`: `straighten_response` mais suave.
+
+**Grade/perigo:**
+- `vehicle_controller.gd`: `grid_columns=grid_rows=96`.
+- Perigo extremo após 100: `danger_extreme_enabled`, `danger_extreme_base`; cálculo exponencial em `vehicle_controller.gd` e escala em `danger_tier_system.gd`.
+
+**Asteroides (cena):**
+- `scenes/gameplay/asteroid.tscn` + `asteroid_t1/t2/t3.tscn`; script `scripts/gameplay/asteroid.gd` (distorção segura, `next_tier_scene`, `min_split_scale`).
+- `spawner_asteroides.gd`: `@export asteroid_scene`; instancia cena quando definido.
+- `collision_system.gd`: split prefere `next_tier_scene`; define `tier_index/tier/monster` nos filhos; `min_split_size`.
+- `main.tscn`: `SpawnerAsteroides.asteroid_scene = res://scenes/gameplay/asteroid.tscn`.
+
+**Logs/validação:**
+- `GameplayRecorder.recording=false`. `PERF` ativo.
+- Validado: scan `SCRIPT ERROR=0`, smoke 40s, perigo >100, split em cena isolada (`scene_split:true`, 2 pedaços).
+- Não validado: visual em tela e split em gameplay normal.
