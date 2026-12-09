@@ -6,7 +6,7 @@ class_name FlightControlSystem
 ## Curva do gatilho no boost (1 = linear, maior = mais controle no começo).
 @export var trigger_curve_boost: float = 2.2
 ## Curva do gatilho no turbo (1 = linear, maior = mais controle no começo).
-@export var trigger_curve_turbo: float = 2.8
+@export var trigger_curve_turbo: float = 1.8
 
 @export_group("Freio ao soltar por modo")
 ## Freio automático ao soltar em cruzeiro.
@@ -105,8 +105,8 @@ func tick(delta: float) -> void:
 			c._turbo_cooldown_timer = c.turbo_cooldown
 			VoidraLog.info("TURBO", "turbo_decay_ended", {"cooldown": c.turbo_cooldown})
 
-	# RT sozinho = turbo. RB+RT = overdrive (combo). Sem exigir boost.
-	if c._stun_timer <= 0.0 and turbo_input > 0.5 and not c._turbo_on_cooldown and not c._turbo_active and not c._turbo_decay_active:
+	# Turbo só com combo RB + RT (RT sozinho não dispara).
+	if c._stun_timer <= 0.0 and turbo_input > 0.3 and boost_strength > 0.05 and not c._turbo_on_cooldown and not c._turbo_active and not c._turbo_decay_active:
 		c._turbo_active = true
 		c._turbo_duration_timer = 0.0
 		VoidraLog.info("TURBO", "turbo_started", {

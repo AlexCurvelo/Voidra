@@ -55,6 +55,16 @@ var controller: Node3D = null
 ## Multiplicador da velocidade ao segurar direção (1.0 = mesmo ritmo do avanço).
 @export var hold_move_speed_mult: float = 1.0
 
+@export_group("Rotação da Nave (Eixo +Z aponta pro controle)")
+## Rotação máxima em graus para os lados (yaw / eixo Y) ao mover esquerda/direita.
+@export var steer_yaw_deg: float = 25.0
+## Rotação máxima em graus para cima/baixo (pitch / eixo X) ao mover para cima/baixo.
+@export var steer_pitch_deg: float = 18.0
+## Offset inicial da rotação Y (graus). Use 180 se a nave estiver virada de costas.
+@export var ship_rotation_offset_y: float = 180.0
+## Suavidade da rotação (1/s; maior = responde mais rápido).
+@export var steer_rotation_smooth: float = 8.0
+
 var _recovery_timer: float = 0.0
 var _was_stunned: bool = false
 
@@ -187,7 +197,8 @@ func tick(delta: float) -> void:
 			vertical_sign = -1.0
 		vertical_input = _steer_deadzone(vertical_sign * vertical_mag)
 	if c._flight:
-		c._flight.set_steer(lateral_input, vertical_input)
+		# Inverte o eixo Y: subir/descer inclina no sentido oposto.
+		c._flight.set_steer(lateral_input, -vertical_input)
 
 	# Target offset: contínuo enquanto segura; encaixa no centro da faixa ao soltar.
 	var bounds: Vector2 = c.lane_bounds()
@@ -236,5 +247,13 @@ func tick(delta: float) -> void:
 			c._ship.position.x = target_x
 			c._ship.position.y = target_y
 		c._ship.position.z = 0.0
+		# Rotação da nave: eixo +Z (frente) aponta para direção do controle.
+		# Yaw (eixo Y) vira esquerda/direita; Pitch (eixo X) vira cima/baixo.
+		var smooth_rot := 1.0 - exp(-maxf(steer_rotation_smooth, 0.0) * delta)
+		var target_rot_y := ship_rotation_offset_y + (-lateral_input * steer_yaw_deg)
+		var target_rot_x := -vertical_input * steer_pitch_deg
+		c._ship.rotation_degrees.x = lerpf(c._ship.rotation_degrees.x, target_rot_x, smooth_rot)
+		c._ship.rotation_degrees.y = lerpf(c._ship.rotation_degrees.y, target_rot_y, smooth_rot)
+		c._ship.rotation_degrees.z = 0.0
 		# Posição final do frame: origem da varredura no próximo frame.
 		c._prev_ship_pos = c._ship.global_position
