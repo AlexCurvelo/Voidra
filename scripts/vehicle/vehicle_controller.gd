@@ -24,9 +24,9 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 ## Quanto o boost aumenta a velocidade (multiplicador).
 @export var boost_speed_ratio: float = 10.0  # Shift → até 10× cruzeiro (120 u/s)
 ## Tempo para acelerar até a velocidade alvo.
-@export var accel_time: float = 0.80  # s até ~95% da velocidade alvo (Shift/recuperação)
+@export var accel_time: float = 1.2  # s até ~95% da velocidade alvo (Shift/recuperação)
 ## Rapidez da resposta de potência.
-@export var power_response: float = 1.5         # 1/s do lerp do target_power
+@export var power_response: float = 1.0         # 1/s do lerp do target_power
 
 @export_group("Modo Turbo")
 ## Tempo para subir cada degrau do turbo.
@@ -42,13 +42,13 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 ## Tempo para desacelerar ao sair do turbo.
 @export var turbo_decay_duration: float = 4.0   # tempo de desaceleração gradual após o turbo (mais suave)
 ## Rapidez da mudança de velocidade.
-@export var speed_ratio_response: float = 2.0   # 1/s do lerp do speed_ratio
+@export var speed_ratio_response: float = 1.2   # 1/s do lerp do speed_ratio
 
 @export_group("Modo Freio")
 ## Potência ao frear (0 = mais freio).
 @export var brake_power: float = 0.0  # potência com Ctrl (0 → 0,35× cruzeiro)
 ## Tempo para reduzir a velocidade ao frear.
-@export var brake_time: float = 1.20  # s até ~95% da velocidade alvo (Ctrl/stun)
+@export var brake_time: float = 1.6  # s até ~95% da velocidade alvo (Ctrl/stun)
 
 @export_group("Modo Inércia")
 ## Ao soltar o boost sem freiar: tempo extra de inércia por razão de excesso

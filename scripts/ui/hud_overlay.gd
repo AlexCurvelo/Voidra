@@ -34,6 +34,7 @@ var _prev_speed := 0.0
 var _maneuvers: Array[String] = []
 var _flash := 0.0
 var _last_meter := 0.0
+var _hit_flash: ColorRect = null
 
 
 func configure(c) -> void:
@@ -52,6 +53,17 @@ func _ready() -> void:
 		Globals.checkpoint_reached.connect(_on_checkpoint)
 	if not Globals.player_died.is_connected(_on_player_died):
 		Globals.player_died.connect(_on_player_died)
+	# Flash de impacto (criado em runtime, sem editar .tscn).
+	_hit_flash = ColorRect.new()
+	_hit_flash.name = "HitFlash"
+	_hit_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hit_flash.anchor_right = 1.0
+	_hit_flash.anchor_bottom = 1.0
+	_hit_flash.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hit_flash.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_hit_flash.color = Color(1.0, 0.25, 0.1, 0.0)
+	add_child(_hit_flash)
+	move_child(_hit_flash, 0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -111,7 +123,7 @@ func _process(delta: float) -> void:
 		_push_maneuver("IMPACTO")
 		_flash = 1.0
 	_last_meter = meter
-	_flash = maxf(_flash - delta * 2.0, 0.0)
+	_flash = maxf(_flash - delta * 2.5, 0.0)
 
 	var total: float = ctrl.total_progress()
 	_speed_lbl.text = "SPEED %5.1f %s" % [spd, trend]
@@ -131,6 +143,9 @@ func _process(delta: float) -> void:
 	_gem.visible = false  # linha verde removida
 	_gem.color = Color(0.2, 1.0, 0.35).lerp(Color(1.0, 0.15, 0.1), t)
 	_vignette.modulate.a = clampf(t * 0.45 + _flash * 0.45, 0.0, 0.7)
+	# Flash vermelho na batida (resposta visual clara).
+	if _hit_flash:
+		_hit_flash.color.a = clampf(_flash * 0.35, 0.0, 0.35)
 
 	_progress.value = minf(total, PROGRESS_DISTANCE)
 

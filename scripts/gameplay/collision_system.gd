@@ -158,7 +158,7 @@ func handle_collision(ship_pos: Vector3, obs_pos: Vector3, obs: Node3D, obs_radi
 
 	var shake := 0.0
 	if c._camera and c._camera.has_method("add_shake"):
-		shake = clampf(impact_energy * c.shake_per_energy, 0.0, 0.8)
+		shake = clampf(impact_energy * c.shake_per_energy, 0.25, 1.0)
 		c._camera.call("add_shake", shake)
 	var hull: Node = c._ship.get_node_or_null("Hull") if c._ship else null
 	if hull and hull.has_method("apply_impact_torque"):

@@ -26,9 +26,9 @@ const TRACK_FORWARD := Vector3(0.0, 0.0, 1.0)
 
 @export_group("Enquadramento")
 ## Distância da câmera atrás da nave no cruzeiro (maior = nave menor na tela).
-@export var follow_distance: float = 11.0
+@export var follow_distance: float = 5.0
 ## Altura da câmera acima da nave (maior = câmera olhando mais de cima).
-@export var follow_height: float = 3.2
+@export var follow_height: float = 0.0
 ## Quantos graus a nave aparece ABAIXO do centro da tela. É o controle de
 ## centralização: 0 = nave morta no centro; 5–8 = nave um pouco abaixo, com o
 ## horizonte à mostra (padrão arcade). Vale para cruzeiro, boost e turbo.
@@ -46,14 +46,39 @@ const TRACK_FORWARD := Vector3(0.0, 0.0, 1.0)
 @export var max_boost_lag: float = 3.0
 ## Distância mínima entre câmera e nave (u). Trava de segurança: a nave nunca
 ## chega perto da lente, nem no freio.
-@export var min_follow_distance: float = 6.0
+@export var min_follow_distance: float = 3.0
 ## Rapidez com que o recuo acompanha o estado (1/s; maior = responde antes).
 @export var lag_response: float = 6.0
 ## Recuo extra por deriva do casco (u no máximo).
 @export var drift_extra_lag: float = 0.5
 ## Suavidade da altura da câmera (1/s; maior = segue mais rápido).
 ## Só a altura é suavizada — X e Z são exatos.
-@export var camera_follow_smooth: float = 8.0
+@export var camera_follow_smooth: float = 10.0
+## Y exato (alinhado com a nave, sem atraso).
+@export var camera_y_exact: bool = true
+
+@export_group("Shader da Câmera (Pós-processamento)")
+## Ativa o shader de pós-processamento da câmera.
+@export var use_camera_shader: bool = true
+## Vignette (escurece bordas).
+@export var vignette_strength: float = 0.4
+@export var vignette_size: float = 0.6
+@export var vignette_smoothness: float = 0.4
+## Aberração cromática (separa RGB nas bordas).
+@export var chromatic_aberration: float = 0.015
+@export var chromatic_center: float = 0.5
+## Film grain (ruído de filme).
+@export var film_grain_strength: float = 0.08
+@export var film_grain_size: float = 3.0
+## Motion blur (força).
+@export var motion_blur_strength: float = 0.0
+@export var motion_blur_samples: float = 16.0
+## Color grading.
+@export var contrast: float = 1.05
+@export var saturation: float = 1.1
+@export var lift: Color = Color(0.0, 0.0, 0.0, 1.0)
+@export var gamma: Color = Color(1.0, 1.0, 1.0, 1.0)
+@export var gain: Color = Color(1.0, 1.0, 1.0, 1.0)
 
 @export_group("Balanço Lateral")
 ## Rapidez com que o balanço volta ao centro (1/s).
@@ -79,10 +104,10 @@ const TRACK_FORWARD := Vector3(0.0, 0.0, 1.0)
 @export var view_distance: float = 1800.0
 
 @export_group("Estilo NFS (Cinemática)")
-## Intensidade do banking inercial (roll/pitch). 0 = desligado (MVP); 0.05 = leve; 0.1 = forte.
-@export var nfs_banking_intensity: float = 0.0
+## Intensidade do banking inercial (roll/pitch). 0 = desligado; 0.05 = leve; 0.1 = forte.
+@export var nfs_banking_intensity: float = 0.12
 ## Roll máximo em graus nas trocas de faixa (lado que a nave anda).
-@export var max_banking_roll_deg: float = 4.0
+@export var max_banking_roll_deg: float = 6.0
 ## Pitch no freio (graus; positivo = câmera mergulha).
 @export var brake_pitch_deg: float = 1.5
 ## Pitch no turbo (graus; positivo = câmera olha para cima).
@@ -184,6 +209,8 @@ func _ready() -> void:
 	})
 	# Localiza o material do céu para injetar o efeito de speed lines.
 	call_deferred("_find_sky_material")
+	if use_camera_shader:
+		call_deferred("_setup_camera_shader")
 
 ## Call down: o VehicleController entrega a si mesmo e o nó Ship.
 func configure_from_vehicle(vehicle: Node, ship: Node3D = null) -> void:
@@ -201,6 +228,36 @@ func _find_sky_material() -> void:
 			_sky_material = env.sky.sky_material
 			break
 	VoidraLog.info("CAMERA", "sky_material_found", {"found": _sky_material != null})
+
+func _setup_camera_shader() -> void:
+	# CompositorEffect só funciona com renderer real (não headless dummy).
+	if RenderingServer.get_rendering_device() == null:
+		VoidraLog.info("CAMERA", "camera_shader_skipped", {"reason": "headless_dummy_renderer"})
+		return
+	
+	var shader = preload("res://shaders/camera_post.gdshader")
+	var material = ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("vignette_strength", vignette_strength)
+	material.set_shader_parameter("vignette_size", vignette_size)
+	material.set_shader_parameter("vignette_smoothness", vignette_smoothness)
+	material.set_shader_parameter("chromatic_aberration", chromatic_aberration)
+	material.set_shader_parameter("chromatic_center", chromatic_center)
+	material.set_shader_parameter("film_grain_strength", film_grain_strength)
+	material.set_shader_parameter("film_grain_size", film_grain_size)
+	material.set_shader_parameter("motion_blur_strength", motion_blur_strength)
+	material.set_shader_parameter("motion_blur_samples", motion_blur_samples)
+	material.set_shader_parameter("contrast", contrast)
+	material.set_shader_parameter("saturation", saturation)
+	material.set_shader_parameter("lift", lift)
+	material.set_shader_parameter("gamma", gamma)
+	material.set_shader_parameter("gain", gain)
+	
+	var compositor = CompositorEffect.new()
+	compositor.material = material
+	self.compositor_effect = compositor
+	
+	VoidraLog.info("CAMERA", "camera_shader_applied", {"enabled": true})
 
 func _process(delta: float) -> void:
 	if not _ship:
@@ -396,20 +453,22 @@ func _process(delta: float) -> void:
 		desired_pos.y = _cam_pos.y
 	if not follow_z:
 		desired_pos.z = _cam_pos.z
+	# X/Z exatos (nave nunca foge da tela), Y exato ou suavizado.
 	_cam_pos.x = desired_pos.x
 	_cam_pos.z = desired_pos.z
-	_cam_pos.y = lerpf(_cam_pos.y, desired_pos.y, 1.0 - exp(-camera_follow_smooth * delta))
+	if camera_y_exact:
+		_cam_pos.y = desired_pos.y
+	else:
+		_cam_pos.y = lerpf(_cam_pos.y, desired_pos.y, 1.0 - exp(-camera_follow_smooth * delta))
+		var max_y_gap := 2.0
+		_cam_pos.y = clampf(_cam_pos.y, desired_pos.y - max_y_gap, desired_pos.y + max_y_gap)
 	global_position = _cam_pos
 
-	# --- Mira por ângulo de tela ---
-	# Em vez de mirar um ponto solto à frente (que jogava a nave para baixo no
-	# quadro quando o recuo mudava), a câmera mira reta em +Z com uma inclinação
-	# calculada para a nave cair sempre `ship_screen_offset_deg` abaixo do centro.
+	# --- Mira por ângulo de tela (horizonte estável) ---
 	var dy := _cam_pos.y - ship_pos.y
 	var down_angle := atan2(dy, maxf(back, 0.001))
 	var view_pitch := down_angle - deg_to_rad(ship_screen_offset_deg)
 	var view_forward := Vector3(0.0, -sin(view_pitch), cos(view_pitch))
-	# look_at mantém o horizonte nivelado (sem roll de mundo).
 	look_at(_cam_pos + view_forward, Vector3.UP)
 
 	# NFS: roll/pitch inercial aplicados DEPOIS do look_at — a mira continua

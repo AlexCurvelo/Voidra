@@ -6,11 +6,11 @@ var controller: Node3D = null
 
 ## A nave não volta ao centro ao soltar a direção: a faixa escolhida fica.
 ## Suavização da posição final da nave (1/s; maior = responde mais rápido, menor = mais suave).
-@export var ship_position_smooth: float = 9.0
+@export var ship_position_smooth: float = 7.0
 ## Tempo (s) para o controle voltar suavemente após colisão/stun.
-@export var control_recovery_time: float = 0.6
+@export var control_recovery_time: float = 0.4
 ## Autoridade lateral mínima no início da recuperação (menor = mais suave).
-@export var recovery_input_scale_min: float = 0.25
+@export var recovery_input_scale_min: float = 0.45
 ## Força da mola no início da recuperação (1.0 = não perde força; menor = a
 ## nave fica "pesada" por um instante e depois volta ao normal).
 @export var recovery_spring_scale_min: float = 0.6
@@ -39,7 +39,7 @@ var controller: Node3D = null
 ## Zona morta externa: satura o comando no máximo antes da borda física (5%).
 @export var outer_deadzone: float = 0.05
 ## Zona morta axial: ignora eixos com magnitude mínima (8%).
-@export var axial_deadzone: float = 0.08
+@export var axial_deadzone: float = 0.05
 
 @export_group("Controle de direção por modo")
 ## Sensibilidade da direção (esquerda/direita e cima/baixo) no cruzeiro.
@@ -50,6 +50,10 @@ var controller: Node3D = null
 @export var steer_gain_turbo: float = 1.0
 ## Sensibilidade da direção no freio.
 @export var steer_gain_brake: float = 1.3
+
+@export_group("Movimento contínuo (segurar direção)")
+## Multiplicador da velocidade ao segurar direção (1.0 = mesmo ritmo do avanço).
+@export var hold_move_speed_mult: float = 1.0
 
 var _recovery_timer: float = 0.0
 var _was_stunned: bool = false
@@ -106,46 +110,60 @@ func tick(delta: float) -> void:
 			var hull_s: Node = c._ship.get_node_or_null("Hull") if c._ship else null
 			if hull_s and hull_s.has_method("disarm_drift"):
 				hull_s.call("disarm_drift")
-		# Um toque = uma faixa; segurar = atravessa a grade (12x12) sem exigir 11 toques.
-		var step_x := 0
-		var step_y := 0
-		if Input.is_action_just_pressed("move_left"):
-			step_x = -1
-			c._repeat_x = c._lane_step_interval(0)
-		elif Input.is_action_just_pressed("move_right"):
-			step_x = 1
-			c._repeat_x = c._lane_step_interval(0)
-		elif Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right"):
-			c._repeat_x -= delta
-			if c._repeat_x <= 0.0:
-				step_x = -1 if Input.is_action_pressed("move_left") else 1
-				c._repeat_x = c._lane_step_interval(0)
-		else:
-			c._repeat_x = 0.0
-
-		if Input.is_action_just_pressed("move_up"):
-			step_y = 1
-			c._repeat_y = c._lane_step_interval(1)
-		elif Input.is_action_just_pressed("move_down"):
-			step_y = -1
-			c._repeat_y = c._lane_step_interval(1)
-		elif Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down"):
-			c._repeat_y -= delta
-			if c._repeat_y <= 0.0:
-				step_y = 1 if Input.is_action_pressed("move_up") else -1
-				c._repeat_y = c._lane_step_interval(1)
-		else:
-			c._repeat_y = 0.0
+		# Toque = 1 faixa. Segurar = movimento contínuo (sem pausas).
+		var hold_x := 0.0
+		var hold_y := 0.0
+		if Input.is_action_pressed("move_left"):
+			hold_x -= 1.0
+		if Input.is_action_pressed("move_right"):
+			hold_x += 1.0
+		if Input.is_action_pressed("move_up"):
+			hold_y += 1.0
+		if Input.is_action_pressed("move_down"):
+			hold_y -= 1.0
 
 		var lane_changed := false
-		if step_x != 0:
-			c._lane_x = clampi(c._lane_x + step_x, 0, c.grid_columns - 1)
-			c._log_lane_input("move_left" if step_x < 0 else "move_right")
-			lane_changed = true
-		if step_y != 0:
-			c._lane_y = clampi(c._lane_y + step_y, 0, c.grid_rows - 1)
-			c._log_lane_input("move_up" if step_y > 0 else "move_down")
-			lane_changed = true
+		if absf(hold_x) > 0.001 or absf(hold_y) > 0.001:
+			var bounds_move: Vector2 = c.lane_bounds()
+			var next_offset: Vector3 = c._target_offset
+			var just_x := Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right")
+			var just_y := Input.is_action_just_pressed("move_up") or Input.is_action_just_pressed("move_down")
+
+			if just_x:
+				# Toque: avança 1 faixa na hora.
+				next_offset.x = clampf(next_offset.x + hold_x * c._lane_spacing_x, -bounds_move.x, bounds_move.x)
+			else:
+				# Segurar: desliza contínuo no ritmo da velocidade.
+				var move_speed := maxf(c._flight_speed, 0.001) * hold_move_speed_mult
+				next_offset.x = clampf(next_offset.x + hold_x * move_speed * delta, -bounds_move.x, bounds_move.x)
+
+			if just_y:
+				next_offset.y = clampf(next_offset.y + hold_y * c._lane_spacing_y, -bounds_move.y, bounds_move.y)
+			else:
+				var move_speed_y := maxf(c._flight_speed, 0.001) * hold_move_speed_mult
+				next_offset.y = clampf(next_offset.y + hold_y * move_speed_y * delta, -bounds_move.y, bounds_move.y)
+
+			# Atualiza faixa (para lógica de spawn/colisão) a partir da posição.
+			var new_lane_x := clampi(int(round((next_offset.x / maxf(c._lane_spacing_x, 0.001)) + c._lane_center_x)), 0, c.grid_columns - 1)
+			var new_lane_y := clampi(int(round((next_offset.y / maxf(c._lane_spacing_y, 0.001)) + c._lane_center_y)), 0, c.grid_rows - 1)
+			if new_lane_x != c._lane_x or new_lane_y != c._lane_y:
+				lane_changed = true
+			c._lane_x = new_lane_x
+			c._lane_y = new_lane_y
+			c._target_offset = next_offset
+
+			if Input.is_action_just_pressed("move_left"):
+				c._log_lane_input("move_left")
+			elif Input.is_action_just_pressed("move_right"):
+				c._log_lane_input("move_right")
+			if Input.is_action_just_pressed("move_up"):
+				c._log_lane_input("move_up")
+			elif Input.is_action_just_pressed("move_down"):
+				c._log_lane_input("move_down")
+		else:
+			c._repeat_x = 0.0
+			c._repeat_y = 0.0
+
 		if lane_changed:
 			c._refresh_lethal_on_lane_margin()
 		# Eixos contínuos do módulo Steering enquanto a tecla está pressionada.
@@ -171,11 +189,17 @@ func tick(delta: float) -> void:
 	if c._flight:
 		c._flight.set_steer(lateral_input, vertical_input)
 
-	# Target offset with clamp for the expanded grid area
+	# Target offset: contínuo enquanto segura; encaixa no centro da faixa ao soltar.
 	var bounds: Vector2 = c.lane_bounds()
-	var target: Vector2 = c.lane_offset(c._lane_x, c._lane_y)
-	c._target_offset.x = clampf(target.x, -bounds.x, bounds.x)
-	c._target_offset.y = clampf(target.y, -bounds.y, bounds.y)
+	var holding := (Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right")
+		or Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down"))
+	if not holding:
+		var target: Vector2 = c.lane_offset(c._lane_x, c._lane_y)
+		c._target_offset.x = clampf(target.x, -bounds.x, bounds.x)
+		c._target_offset.y = clampf(target.y, -bounds.y, bounds.y)
+	else:
+		c._target_offset.x = clampf(c._target_offset.x, -bounds.x, bounds.x)
+		c._target_offset.y = clampf(c._target_offset.y, -bounds.y, bounds.y)
 
 	# Resposta imediata: nave vai direto para a faixa alvo (sem mola/lerp).
 	# Mantém recovery apenas como suavização de autoridade no stun (sem atrasar manobra).
@@ -198,12 +222,19 @@ func tick(delta: float) -> void:
 		c._current_offset.y += c._vel_y * delta
 
 	# Apply offset to the ship (clamped to safe bounds)
-	# Resposta imediata: sem lerp, a nave vai direto para o alvo.
+	# Lerp suave (sem "passinhos"); ship_position_smooth alto = mais responsivo.
 	if c._ship:
 		var target_x := clampf(c._current_offset.x, -bounds.x, bounds.x)
 		var target_y := clampf(c._current_offset.y, -bounds.y, bounds.y)
-		c._ship.position.x = target_x
-		c._ship.position.y = target_y
+		if holding:
+			var smooth_t := 1.0 - exp(-maxf(ship_position_smooth, 0.0) * delta)
+			var smooth_t_y := 1.0 - exp(-maxf(ship_position_smooth * 0.75, 0.0) * delta)
+			c._ship.position.x = lerpf(c._ship.position.x, target_x, smooth_t)
+			c._ship.position.y = lerpf(c._ship.position.y, target_y, smooth_t_y)
+		else:
+			# Em repouso: sem lerp, vai direto (elimina "arrasto" visual parado).
+			c._ship.position.x = target_x
+			c._ship.position.y = target_y
 		c._ship.position.z = 0.0
 		# Posição final do frame: origem da varredura no próximo frame.
 		c._prev_ship_pos = c._ship.global_position
