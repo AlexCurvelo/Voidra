@@ -72,7 +72,7 @@ Esta seção reflete **exatamente** o que está implementado. Se o código mudar
 | **Freio** | Ctrl / LB | `0.35×` (`brake_power=0.0`) | **4.2** (mínimo) | `brake_time = 1.20 s` |
 | **Cruzeiro** | (nenhum) | `1.0×` (`cruise_power=1.0`) | **12.0** | — |
 | **Boost** | Shift / RB | `10.0×` (`boost_speed_ratio`) | **120.0** | `accel_time = 0.80 s` |
-| **Turbo (overdrive)** | RB + RT | até `40.0×` (`turbo_max_multiplier`) | **480.0** | rampa em degraus `turbo_step_interval = 0.5 s` |
+| **Turbo (overdrive)** | RB + RT (combo) | até `40.0×` (`turbo_max_multiplier`) | **480.0** | rampa em degraus `turbo_step_interval = 0.5 s` |
 
 - **Curva:** `1 - exp(-3 * t / T)` — parâmetro de entrada é **tempo**, não taxa. Sem lag duplo entre potência e velocidade.
 - **Freio tem prioridade** se ambos pressionados.
@@ -101,6 +101,19 @@ Esta seção reflete **exatamente** o que está implementado. Se o código mudar
 | **maneuver_speed_max_ratio** | **2.0** | | | |
 | **friction_damping_share** | **0.5** | | | |
 
+### Rotação da Nave (Eixo +Z aponta pro controle) — `MovementSystem`
+
+A nave rotaciona visualmente para a direção do controle (yaw para esquerda/direita, pitch para cima/baixo). A ponta (+Z/frente) aponta para onde o jogador está se movendo.
+
+| Parâmetro | Valor | O que faz |
+|---|---|---|
+| `steer_yaw_deg` | **25.0** | Rotação máxima em graus para os lados (eixo Y) ao mover esquerda/direita |
+| `steer_pitch_deg` | **18.0** | Rotação máxima em graus para cima/baixo (eixo X) ao mover para cima/baixo |
+| `ship_rotation_offset_y` | **180.0** | Offset inicial da rotação Y. Use 180 se a nave estiver virada de costas (turbinas para a câmera) |
+| `steer_rotation_smooth` | **8.0** | Suavidade da rotação (1/s; maior = responde mais rápido) |
+
+**Sentido:** mover para a direita vira a ponta da nave para a direita; subir/descer inclina no sentido oposto (eixo Y invertido). Ao soltar os controles, a nave volta à posição reta suavemente.
+
 ### Câmera (terceira pessoa, estável) — `CameraFollow`
 
 **Princípio:** a nave fica **sempre no mesmo ponto da tela**, em qualquer velocidade. X e Z acompanham a nave **sem suavização** (nada de lerp acumulado); só a altura (Y) é suavizada para conforto. O enquadramento vem do **ângulo de tela** (`ship_screen_offset_deg`), não de um ponto solto à frente — por isso não muda quando a câmera recua no boost/turbo.
@@ -121,6 +134,7 @@ Esta seção reflete **exatamente** o que está implementado. Se o código mudar
 | `lag_response` | 6.0 | Rapidez do recuo (1/s) |
 | `drift_extra_lag` | 0.5 | Recuo extra durante a deriva do casco |
 | `camera_follow_smooth` | 8.0 | Suavidade da altura (1/s; maior = segue mais rápido) |
+| `camera_y_exact` | **true** | **Y exato**: câmera alinhada com a nave na altura (sem atraso/lerp). Se false, usa `camera_follow_smooth` |
 | `sway_return` | 3.0 | Volta ao centro do balanço lateral |
 | `opposite_input_sway` | **0.0** | **MVP: desligado** — deslocamento lateral oposto ao movimento (0 = horizonte estável para leitura em 0.5s) |
 | `base_fov` | 75.0° | FOV normal |
@@ -177,6 +191,31 @@ Esta seção reflete **exatamente** o que está implementado. Se o código mudar
 - **Speed lines** limitadas: `speed_line_stretch_base = 6.0` com teto 18.0 no turbo para não competir com leitura de obstáculos (Pilar 1).
 - **Nudge do RS (MVP: sutil):** `camera_look_max_yaw_deg = 6.0`, `camera_look_max_pitch_deg = 4.0` para não atrapalhar enquadramento.
 
+### Shader da Câmera (Pós-processamento) — `Camera3D` + `shaders/camera_post.gdshader`
+
+A câmera aplica um shader de pós-processamento (CompositorEffect) para estilo arcade espacial. Todos os parâmetros são `@export` no Inspector da Camera3D.
+
+| Parâmetro | Valor padrão | O que faz |
+|---|---|---|
+| `use_camera_shader` | **true** | Liga/desliga o shader de pós-processamento |
+| `vignette_strength` | **0.4** | Escurece as bordas da tela (foco no centro) |
+| `vignette_size` | **0.6** | Tamanho da área central limpa |
+| `vignette_smoothness` | **0.4** | Suavidade da transição da vignette |
+| `chromatic_aberration` | **0.015** | Separação RGB nas bordas (sensação de velocidade) |
+| `chromatic_center` | **0.5** | Centro da aberração cromática |
+| `film_grain_strength` | **0.08** | Intensidade do ruído de filme |
+| `film_grain_size` | **3.0** | Tamanho do grão |
+| `motion_blur_strength` | **0.0** | Força do motion blur (desligado no MVP; o céu já faz speed lines) |
+| `motion_blur_samples` | **16.0** | Número de amostras do motion blur |
+| `contrast` | **1.05** | Contraste da imagem |
+| `saturation` | **1.1** | Saturação das cores |
+| `lift` | `Color(0,0,0,1)` | Sombras (color grading) |
+| `gamma` | `Color(1,1,1,1)` | Meios-tons (color grading) |
+| `gain` | `Color(1,1,1,1)` | Luzes (color grading) |
+
+**Arquivo:** `res://shaders/camera_post.gdshader`  
+**Nota:** headless (renderer dummy) pula o shader automaticamente. Funciona apenas com renderer real (janela/editor).
+
 ---
 
 ### Entrada (Input) — modular
@@ -190,7 +229,7 @@ Esta seção reflete **exatamente** o que está implementado. Se o código mudar
 
 **Ações registradas** (`scripts/input/input_manager.gd`): `move_left`, `move_right`, `move_up`, `move_down`, `boost`, `brake`, `turbo`, `restart`, `pause`, `camera_look_x`, `camera_look_y`, `camera_recenter`, `aim_mode`, `special_weapon`, `weapon_next`, `stabilize`, `lock_target`.  
 
-**Turbo:** **RT sozinho** = turbo (função própria, 20×). **RB + RT** = overdrive (máximo 40× / 480 u/s). A nave fica verde-amarelada `#9ACD32` no turbo; a câmera afasta até +6 m proporcionalmente à velocidade real (travada por `max_boost_lag`).  
+**Turbo:** **RB + RT** (combo) = turbo / overdrive (máximo 40× / 480 u/s). RT sozinho não dispara turbo. A nave fica verde-amarelada `#9ACD32` no turbo; a câmera afasta até +6 m proporcionalmente à velocidade real (travada por `max_boost_lag`). Curva do gatilho turbo: `trigger_curve_turbo = 1.8`; limiar de ativação: `0.3`.  
 
 **RS (analógico direito):** nudge de câmera no modo voo; mira (retículo) no modo arma (`aim_mode` export). Soltar = volta ao centro. **R3 / C** = recentraliza imediato.  
 
@@ -202,7 +241,7 @@ Esta seção reflete **exatamente** o que está implementado. Se o código mudar
 
 #### Checklist (ordem de prioridade — estado atual)
 
-- **P0 — Base:** ✅ InputMap limpo | ✅ Turbo RT sozinho + combo RB+RT | ✅ Deadzones (stick 0.10, gatilho 0.05) | ✅ Boost/turbo proporcionais
+- **P0 — Base:** ✅ InputMap limpo | ✅ Turbo combo RB+RT (RT sozinho não dispara) | ✅ Deadzones (stick 0.10, gatilho 0.05) | ✅ Boost/turbo proporcionais
 - **P1 — Câmera/Fluxo:** ✅ Ações `camera_look_*` (RS) | ✅ Nudge sutil (yaw 6°/pitch 4°) + retorno ao centro | ✅ Recentralizar R3/C | ✅ Pausa Start/Esc | [ ] **P1.5 testar mover+olhar sem perder a nave (manual)**
 - **P2 — Combate/Mira:** ✅ `aim_mode` por contexto (câmera pronta) | [ ] Lock-on Y/Tab (ação preparada) | ✅ Arma especial A/E (tiro carregado) | ✅ Freio analógico LT | ✅ Contexto RS câmera/mira (base pronta, retículo no HUD pronto para uso) | ✅ **Armas desligadas por padrão** (`enable_weapons=false`)
 - **P3 — Polimento:** [ ] Trocar arma B/Q (ação preparada) | ✅ Estabilizar L3/Z → `disarm_drift` | ✅ Sensibilidade por modo (MovementSystem) | ✅ Preferências `user://settings.cfg` (Globals + câmera aplica) | [ ] **Recorde local + menu mínimo + 1 loop + 3 SFX** (restart já ligado)
