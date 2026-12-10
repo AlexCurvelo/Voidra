@@ -115,6 +115,8 @@ var approach_speed: float = 20.0
 @export_range(0.0, 800.0, 10.0, "suffix:u") var belt_fade_near: float = 60.0
 ## Largura do desaparecimento suave do cinturão perto da câmera.
 @export_range(0.0, 800.0, 10.0, "suffix:u") var belt_fade_band: float = 150.0
+## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
+@export_range(0.0, 2000.0, 10.0, "suffix:u") var belt_fade_far_band: float = 700.0
 ## Cor para a qual o cinturão se dissolve ao se aproximar (cor do fundo/fog).
 @export var belt_fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Força do giro das pedras (shader) — 0 = pedras paradas.
@@ -241,14 +243,15 @@ func _criar_cinturao() -> void:
 	_belt.rock_size_max = belt_rock_size_max
 	_belt.fade_near = belt_fade_near
 	_belt.fade_band = belt_fade_band
+	_belt.fade_far_band = belt_fade_far_band
 	_belt.fade_color = belt_fade_color
 	_belt.tumble_strength = belt_tumble_strength
 	_belt.rim_strength = belt_rim_strength
 	_belt.emission_strength = belt_emission_strength
 	_belt.roughness = belt_roughness
 	_belt.scroll_speed = approach_speed
-	# Começa bem longe (céu limpo): surge como uma linha no horizonte e vai crescendo.
-	var frente := -(maxf(spawn_distance, 100.0) + 900.0)
+	# Começa além do horizonte (céu limpo): surge como uma linha e vai crescendo.
+	var frente := -(maxf(spawn_distance, 100.0) + 350.0)
 	_belt.z_near = frente
 	# Profundidade 0 = infinito: campo sem fim (a reciclagem mantém cheio).
 	# Usa uma faixa inicial do tamanho da visão; a reciclagem garante que nunca acaba.
