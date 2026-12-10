@@ -280,6 +280,11 @@ A câmera aplica um shader de pós-processamento (CompositorEffect) para estilo 
 - ✅ Ao desmembrar abaixo de 3 partes o corpo encolhe e sai do grupo; estilhaços encolhem e fazem fade alpha antes de sumir
 - ✅ Forma geométrica de cada parte sorteada entre tetraedro (4 triângulos equiláteros), hexaedro (6 quadrados) e octaedro (8 triângulos equiláteros)
 - ✅ No impacto cada estilhaço se divide em 1, 2 ou 3 pedaços menores (escala 1,0 / 0,707 / 0,577), com densidade ×0,5 e limite rígido de 50 vivos
+- ✅ Escala de impacto por tier (8 tiers): resultado de um único impacto nave↔asteroide baseado em massa × velocidade²
+  - Tiers 1–3 (micro, pequeno, medio): fragmentam no 1º impacto (lasca 1–3 níveis)
+  - Tiers 4–8 (grande, enorme, gigante, colossal, monstro): resistem ao 1º impacto; nave sofre dano proporcional à energia
+  - Monstro requer tiro carregado (charged) para sofrer dano; impacto comum não lasca
+  - Documento completo: `memoria/relatorios/escala-impacto-8-tiers.md`
 - ✅ Turbo RB+RT: 40× / 480 u/s em rampa, decay 4 s, cooldown 5 s, cor `#9ACD32` e câmera até +6 m (travada por `max_boost_lag`)
 - ✅ Deriva e rotação perpétuas sem arrasto; estilhaços com lifetime de 8 s (v1)
 - ✅ Colisão com varredura de segmento (sem tunelamento a 120 u/s)
