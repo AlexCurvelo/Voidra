@@ -280,7 +280,7 @@ func _escrever(i: int) -> void:
 func _recycle(i: int) -> void:
 	## Pedra passou da câmera: volta para a boca do cinturão (junto ao far plane)
 	## com novo formato e nova posição na faixa.
-	_sortear_ponto(i, recycle_target_z - _scroll + _rng.randf_range(-60.0, 60.0))
+	_sortear_ponto(i, recycle_target_z - _scroll + _rng.randf_range(-120.0, 120.0))
 	_scale[i] = _sortear_escala(_local_x[i], _local_y[i], _local_z[i])
 	_escrever(i)
 
