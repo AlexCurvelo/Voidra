@@ -31,8 +31,10 @@ const GRID_HALF_HEIGHT := 576.0
 @export_group("Formato da Faixa")
 ## Largura da faixa, de cada lado (u) — cruza o horizonte inteiro.
 @export_range(1000.0, 8000.0, 100.0, "suffix:u") var half_width: float = 4800.0
-## Espessura base da faixa, para cima e para baixo (u).
-@export_range(40.0, 900.0, 10.0, "suffix:u") var half_height: float = 260.0
+## Espessura no horizonte (longe), para cima e para baixo (u) — linha fina.
+@export_range(10.0, 900.0, 10.0, "suffix:u") var half_height_far: float = 80.0
+## Espessura perto da nave (u) — cresce para tomar a grade (864 = 1,5× a grade).
+@export_range(40.0, 1400.0, 10.0, "suffix:u") var half_height_near: float = 864.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).
@@ -51,6 +53,8 @@ const GRID_HALF_HEIGHT := 576.0
 @export_range(1.0, 4.0, 0.1) var small_rock_bias: float = 2.0
 ## Quanto os asteroides maiores se concentram no centro da faixa (0 = espalhados).
 @export_range(0.0, 1.0, 0.05) var big_center_bias: float = 0.75
+## Densidade: >1 concentra mais pedras perto da nave (longe fica ralo, perto fica cheio).
+@export_range(0.2, 4.0, 0.1) var density_near_bias: float = 1.8
 
 @export_group("Profundidade")
 ## Profundidade mais próxima da câmera no início (local, negativo).
@@ -116,9 +120,23 @@ func _ready() -> void:
 	_construir()
 
 
+func _fator_profundidade(z_local: float) -> float:
+	## 0 = longe (horizonte, linha fina/ralo) · 1 = perto da nave (toma a grade, denso).
+	var z_mundo := z_local + _scroll
+	var vao := z_near - z_far
+	if vao <= 0.001:
+		return 0.0
+	return clampf((z_mundo - z_far) / vao, 0.0, 1.0)
+
+
+func _altura_em(z_local: float) -> float:
+	## Espessura base: fina no horizonte, abre até tomar a grade perto da nave.
+	return lerpf(half_height_far, half_height_near, _fator_profundidade(z_local))
+
+
 func _espessura_em(x: float, z: float) -> float:
-	## Espessura local da faixa: varia com x/z para a borda ficar irregular.
-	var base := half_height
+	## Espessura local da faixa: cresce perto + borda irregular.
+	var base := _altura_em(z)
 	if irregularity <= 0.0:
 		return base
 	var s := maxf(irregularity_scale, 1.0)
@@ -128,6 +146,13 @@ func _espessura_em(x: float, z: float) -> float:
 	# 1.0 = borda normal; varia entre (1-irregularity) e (1+irregularity*0.4).
 	var fator: float = clampf(1.0 + onda * irregularity, 0.25, 1.5)
 	return base * fator
+
+
+func _sortear_z() -> float:
+	## Z com viés: mais pedras perto da nave, menos no horizonte (linha rala ao longe).
+	var u := pow(_rng.randf(), 1.0 / maxf(density_near_bias, 0.01))
+	# u=0 -> longe (z_far), u=1 -> perto (z_near)
+	return lerpf(z_far, z_near, u)
 
 
 func _sortear_ponto(i: int, z_local: float) -> void:
@@ -163,8 +188,8 @@ func _construir() -> void:
 	_vel_y.resize(n)
 	_vel_x.resize(n)
 	for i in range(n):
-		_sortear_ponto(i, _rng.randf_range(z_far, z_near))
-		_scale[i] = _sortear_escala(_local_y[i])
+		_sortear_ponto(i, _sortear_z())
+		_scale[i] = _sortear_escala(_local_y[i], _local_z[i])
 		_escrever(i)
 		_multimesh.set_instance_custom_data(i, Color(
 			_rng.randf(),
@@ -177,7 +202,7 @@ func _construir() -> void:
 	_mm.material_override = mat
 	_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# O nó se move em +Z, então a caixa de visibilidade precisa cobrir o deslocamento.
-	var meia_altura := half_height + absf(center_y) + 100.0
+	var meia_altura := maxf(half_height_far, half_height_near) + absf(center_y) + 100.0
 	_mm.custom_aabb = AABB(
 		Vector3(-half_width - 100.0, -meia_altura, z_far - _rebase_dist - 200.0),
 		Vector3((half_width + 100.0) * 2.0, meia_altura * 2.0, _rebase_dist + 1000.0))
@@ -185,7 +210,8 @@ func _construir() -> void:
 	VoidraLog.info("ASTEROID_TEST", "cinturao_criado", {
 		"pedras": n,
 		"largura": half_width * 2.0,
-		"altura": half_height * 2.0,
+		"altura_horizonte": half_height_far * 2.0,
+		"altura_perto": half_height_near * 2.0,
 		"distancia_fim": z_far
 	})
 
@@ -216,12 +242,12 @@ func _criar_material() -> ShaderMaterial:
 	return mat
 
 
-func _sortear_escala(y: float) -> Vector3:
+func _sortear_escala(y: float, z_local: float) -> Vector3:
 	## Tamanho aleatório: pedras maiores se concentram no centro da faixa.
 	var u := pow(_rng.randf(), small_rock_bias)
 	var base := lerpf(rock_size_min, rock_size_max, u)
-	var h := _espessura_em(0.0, 0.0)
-	var dist_centro: float = clampf(absf(y - center_y) / maxf(h, 1.0), 0.0, 1.0)
+	var h := maxf(_espessura_em(0.0, z_local), 1.0)
+	var dist_centro: float = clampf(absf(y - center_y) / h, 0.0, 1.0)
 	# No centro (dist 0) mantém o tamanho; na borda reduz, conforme o viés.
 	var fator_centro: float = lerpf(1.0, 1.0 - dist_centro * 0.65, big_center_bias)
 	var s: float = maxf(rock_size_min * 0.6, base * fator_centro)
@@ -239,7 +265,7 @@ func _recycle(i: int) -> void:
 	## Pedra passou da câmera: volta para a boca do cinturão (junto ao far plane)
 	## com novo formato e nova posição na faixa.
 	_sortear_ponto(i, recycle_target_z - _scroll + _rng.randf_range(-60.0, 60.0))
-	_scale[i] = _sortear_escala(_local_y[i])
+	_scale[i] = _sortear_escala(_local_y[i], _local_z[i])
 	_escrever(i)
 
 

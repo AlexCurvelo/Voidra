@@ -99,14 +99,18 @@ var approach_speed: float = 20.0
 @export_range(0, 6000, 50) var belt_instance_count: int = 3000
 ## Largura da faixa, de cada lado (u) — cruza o horizonte inteiro.
 @export_range(1000.0, 8000.0, 100.0, "suffix:u") var belt_half_width: float = 4800.0
-## Espessura base da faixa, para cima e para baixo (u) — fina = linha no horizonte.
-@export_range(40.0, 900.0, 10.0, "suffix:u") var belt_half_height: float = 320.0
+## Espessura no horizonte (longe) — linha fina e rala.
+@export_range(10.0, 900.0, 10.0, "suffix:u") var belt_half_height_far: float = 80.0
+## Espessura perto da nave — abre até tomar a grade toda (864 = 1,5× a grade).
+@export_range(40.0, 1400.0, 10.0, "suffix:u") var belt_half_height_near: float = 864.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var belt_center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).
 @export_range(0.0, 1.0, 0.05) var belt_irregularity: float = 0.55
 ## Quanto os asteroides maiores ficam concentrados no centro da faixa.
 @export_range(0.0, 1.0, 0.05) var belt_big_center_bias: float = 0.75
+## Densidade: maior = mais pedras perto da nave e mais ralo no horizonte.
+@export_range(0.2, 4.0, 0.1) var belt_density_near_bias: float = 1.8
 ## Velocidade com que as pedras sobem/descem (u/s) — dá vida à trajetória.
 @export_range(0.0, 30.0, 0.5, "suffix:u/s") var belt_drift_y_max: float = 6.0
 ## Tamanho mínimo das pedras decorativas (u).
@@ -236,10 +240,12 @@ func _criar_cinturao() -> void:
 	_belt.name = "CinturaoFundo"
 	_belt.instance_count = belt_instance_count
 	_belt.half_width = belt_half_width
-	_belt.half_height = belt_half_height
+	_belt.half_height_far = belt_half_height_far
+	_belt.half_height_near = belt_half_height_near
 	_belt.center_y = belt_center_y
 	_belt.irregularity = belt_irregularity
 	_belt.big_center_bias = belt_big_center_bias
+	_belt.density_near_bias = belt_density_near_bias
 	_belt.drift_y_max = belt_drift_y_max
 	_belt.rock_size_min = belt_rock_size_min
 	_belt.rock_size_max = belt_rock_size_max

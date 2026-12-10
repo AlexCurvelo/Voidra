@@ -26,21 +26,29 @@ func _initialize() -> void:
 
 	# Toda pedra precisa estar dentro dos limites da faixa (com margem da irregularidade).
 	var dentro := true
-	var limite_h: float = float(layer.half_height) * 1.6 + 1.0
+	var perto := 0
+	var longe := 0
+	var meio_z: float = (layer.z_near + layer.z_far) * 0.5
 	for i in range(layer._local_z.size()):
+		var h: float = layer._espessura_em(layer._local_x[i], layer._local_z[i])
 		if absf(layer._local_x[i]) > layer.half_width + 0.5:
 			dentro = false
-		if absf(layer._local_y[i] - layer.center_y) > limite_h:
+		if absf(layer._local_y[i] - layer.center_y) > h + 1.0:
 			dentro = false
+		if layer._local_z[i] > meio_z:
+			perto += 1
+		else:
+			longe += 1
 
 	var largura: float = layer.half_width * 2.0
-	var altura: float = layer.half_height * 2.0
-	var proporcao: float = layer.half_width / maxf(layer.half_height, 0.01)
-	# Faixa, não bloco: bem mais larga que alta.
-	var ok_faixa: bool = proporcao >= 10.0
-	# Pelo menos 1,5× a grade de jogo (1728 × 1152) na largura.
-	var ok_1_5x_largura: bool = largura >= 1728.0 * 1.5
-	# Cruza o horizonte inteiro: largura maior que a tela na distância de spawn.
+	var altura_longe: float = layer.half_height_far * 2.0
+	var altura_perto: float = layer.half_height_near * 2.0
+	# Linha no horizonte (fina) e abre perto para tomar a grade.
+	var ok_linha_longe: bool = layer.half_height_far <= 160.0
+	var ok_toma_grade: bool = layer.half_height_near >= 864.0 and largura >= 1728.0 * 1.5
+	# Densidade: mais pedras no lado perto do que no lado longe.
+	var ok_densidade: bool = perto > longe
+	# Cruza o horizonte inteiro.
 	var meia_tela: float = 1.364 * root.spawn_distance
 	var cruza_tela: bool = layer.half_width > meia_tela
 
@@ -60,10 +68,10 @@ func _initialize() -> void:
 			cheias += 1
 	var ok_infinito: bool = cheias >= int(layer.instance_count * 0.8)
 
-	print("RESULT largura=", largura, " altura=", altura,
-		" proporcao=", snappedf(proporcao, 0.1),
+	print("RESULT largura=", largura, " altura_longe=", altura_longe, " altura_perto=", altura_perto,
 		" pedras_dentro_da_faixa=", dentro,
-		" forma_de_faixa=", ok_faixa, " 1_5x_grade_largura=", ok_1_5x_largura,
+		" linha_no_horizonte=", ok_linha_longe, " toma_grade_perto=", ok_toma_grade,
+		" denso_perto_ralo_longe=", ok_densidade, " perto=", perto, " longe=", longe,
 		" cruza_tela=", cruza_tela, " comeca_no_horizonte=", ok_horizonte,
 		" apos_120s_cheio=", ok_infinito, " pedras_no_campo=", cheias, "/", layer.instance_count,
 		" velocidade_por_tempo=", ok_tempo, " cinturao_na_mesma_vel=", ok_mesma_vel,
