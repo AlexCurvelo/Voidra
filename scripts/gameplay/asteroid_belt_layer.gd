@@ -86,6 +86,8 @@ const GRID_HALF_HEIGHT := 576.0
 @export var fade_band: float = 150.0
 ## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
 @export_range(0.0, 3000.0, 10.0, "suffix:u") var fade_far_band: float = 1400.0
+## Distância para ficar "completo": longe = pontos, perto = asteroide com material.
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var detail_distance: float = 1100.0
 ## Cor para a qual as pedras se dissolvem ao se aproximar (use a cor do fundo/fog).
 @export var fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Se true, as pedras giram lentamente (feito no shader).
@@ -233,6 +235,7 @@ func _criar_material() -> ShaderMaterial:
 	mat.set_shader_parameter("fade_band", fade_band)
 	mat.set_shader_parameter("fade_far_band", fade_far_band)
 	mat.set_shader_parameter("fade_color", fade_color)
+	mat.set_shader_parameter("detail_distance", detail_distance)
 	mat.set_shader_parameter("enable_tumble", enable_tumble)
 	mat.set_shader_parameter("tumble_strength", tumble_strength)
 	mat.set_shader_parameter("rim_strength", rim_strength)

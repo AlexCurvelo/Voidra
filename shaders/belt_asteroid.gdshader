@@ -22,8 +22,11 @@ uniform float fade_band = 0.0;
 // Faixa de surgimento no horizonte (u): a pedra aparece aos poucos, sem "pulo".
 uniform float fade_far_band : hint_range(0.0, 2000.0) = 400.0;
 uniform vec4 fade_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+// LOD: longe = ponto pequeno; perto = asteroide completo com material.
+uniform float detail_distance : hint_range(100.0, 4000.0) = 900.0;
 
 varying float v_depth;
+varying float v_detail;
 
 mat3 rot_x(float a) {
 	float c = cos(a);
@@ -56,6 +59,13 @@ void vertex() {
 		n = r * n;
 	}
 
+	// LOD por distância: longe vira um ponto pequeno; perto vira asteroide completo.
+	vec4 center_vp = MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0);
+	float depth = -center_vp.z;
+	v_detail = clamp(1.0 - (depth - 120.0) / max(detail_distance, 1.0), 0.0, 1.0);
+	float point_scale = mix(0.06, 1.0, smoothstep(0.0, 0.45, v_detail));
+	v *= point_scale;
+
 	vec4 vp = MODELVIEW_MATRIX * vec4(v, 1.0);
 	float dz = max(-vp.z - belt_curve_start, 0.0);
 	// Curva quadrática horizontal: visual apenas, sem alterar física.
@@ -80,11 +90,14 @@ void fragment() {
 		far_f = clamp((fade_end - v_depth) / fade_far_band, 0.0, 1.0);
 	}
 	float vis = near_f * far_f;
-	ALBEDO = mix(fade_color.rgb, albedo.rgb, vis);
-	ROUGHNESS = roughness;
-	METALLIC = metallic;
+	// Longe: ponto simples e mais claro. Perto: material completo do asteroide.
+	float detail = smoothstep(0.0, 0.45, v_detail);
+	vec3 cor_longe = mix(fade_color.rgb, albedo.rgb, 0.65);
+	ALBEDO = mix(mix(fade_color.rgb, cor_longe, vis), albedo.rgb, detail);
+	ROUGHNESS = mix(1.0, roughness, detail);
+	METALLIC = metallic * detail;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	EMISSION = (emission_color.rgb * emission_strength + rim_color.rgb * rim * rim_strength) * vis;
+	EMISSION = (emission_color.rgb * emission_strength + rim_color.rgb * rim * rim_strength) * vis * detail;
 	// Corte distante barato; fog do ambiente faz o resto.
 	if (v_depth > fade_end) {
 		discard;
