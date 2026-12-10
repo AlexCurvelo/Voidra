@@ -91,7 +91,8 @@ func _spawn_asteroids() -> void:
 		(shape.shape as SphereShape3D).radius = s * 0.55
 		obs.add_child(shape)
 		# Posiciona à frente da câmera (+Z é a frente do jogo, câmera olha para -Z).
-		var forward := _camera.global_transform.basis.z
+		# basis.z aponta para trás da câmera; usamos -basis.z para ir na direção de visão.
+		var forward := -_camera.global_transform.basis.z
 		var pos := _camera.global_position + forward * spawn_distance
 		pos.x += _rng.randf_range(-40.0, 40.0)
 		pos.y += _rng.randf_range(-25.0, 25.0)
