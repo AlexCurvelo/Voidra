@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://asteroid_test_root_uid"]
+
+[ext_resource type="Script" uid="uid://asteroid_test_script_uid" path="res://scripts/gameplay/asteroid_test.gd" id=1]
+
+[node name="Root" type="Node3D" uid="uid://asteroid_test_root_uid"]
+script = ExtResource("1")
+spawn_count = 10
+spawn_distance = 100.0
+asteroid_size_min = 5.0
+asteroid_size_max = 20.0
+approach_speed = 20.0
+auto_respawn = true
+
+[node name="Camera3D" type="Camera3D" parent="." uid="uid://asteroid_test_cam_uid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 15)
+fov = 75.0
+near = 0.1
+far = 2000.0
+
+[node name="DirectionalLight" type="DirectionalLight3D" parent="." uid="uid://asteroid_test_light_uid"]
+transform = Transform3D(0.683013, -0.7, 0.176777, 0.176777, 0.141421, -0.974366, 0.707107, 0.707107, 0.141421, 0, 0, 0)
+light_energy = 3.0
