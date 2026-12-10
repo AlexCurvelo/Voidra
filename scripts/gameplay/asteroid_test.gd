@@ -36,7 +36,7 @@ static var _asteroid_shader_material: ShaderMaterial = null
 ## Distância de referência do horizonte (onde o campo fica "na linha do horizonte").
 @export_range(600.0, 1750.0, 10.0, "suffix:u") var spawn_distance: float = 1750.0
 ## Quanto mais longe (além do horizonte) o campo começa — céu limpo antes da linha aparecer.
-@export_range(0.0, 6000.0, 50.0, "suffix:u") var spawn_start_extra: float = 1800.0
+@export_range(0.0, 6000.0, 50.0, "suffix:u") var spawn_start_extra: float = 3000.0
 ## Tempo (s) até o campo alcançar a nave. Arraste o slider.
 @export_range(5.0, 180.0, 1.0, "suffix:s") var approach_time_s: float = 45.0
 ## Distância mínima de spawn (piso para spawn escalonado).
