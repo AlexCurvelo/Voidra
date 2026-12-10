@@ -203,11 +203,11 @@ func _construir() -> void:
 	_mm.multimesh = _multimesh
 	_mm.material_override = mat
 	_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# O nó se move em +Z, então a caixa de visibilidade precisa cobrir o deslocamento.
-	var meia_altura := maxf(half_height_far, half_height_near) + absf(center_y) + 100.0
+	# O nó se move em +Z e as pedras reciclam: a caixa de visibilidade precisa cobrir tudo.
+	var meia_altura := maxf(half_height_far, half_height_near) + absf(center_y) + 200.0
 	_mm.custom_aabb = AABB(
-		Vector3(-half_width - 100.0, -meia_altura, z_far - _rebase_dist - 200.0),
-		Vector3((half_width + 100.0) * 2.0, meia_altura * 2.0, _rebase_dist + 1000.0))
+		Vector3(-half_width - 200.0, -meia_altura, z_far - 1000.0),
+		Vector3((half_width + 200.0) * 2.0, meia_altura * 2.0, absf(z_far) + 2000.0))
 	add_child(_mm)
 	VoidraLog.info("ASTEROID_TEST", "cinturao_criado", {
 		"pedras": n,
