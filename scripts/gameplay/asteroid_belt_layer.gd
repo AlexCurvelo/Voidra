@@ -81,7 +81,7 @@ const GRID_HALF_HEIGHT := 576.0
 ## Largura da faixa de desaparecimento perto da câmera (fade suave).
 @export var fade_band: float = 150.0
 ## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
-@export_range(0.0, 2000.0, 10.0, "suffix:u") var fade_far_band: float = 600.0
+@export_range(0.0, 3000.0, 10.0, "suffix:u") var fade_far_band: float = 1400.0
 ## Cor para a qual as pedras se dissolvem ao se aproximar (use a cor do fundo/fog).
 @export var fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Se true, as pedras giram lentamente (feito no shader).
