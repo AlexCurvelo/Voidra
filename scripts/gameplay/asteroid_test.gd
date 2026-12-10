@@ -6,6 +6,11 @@ class_name AsteroidTest
 ## Todos os parâmetros estão como @export neste script (único ponto de ajuste).
 ## Premissa: frente do jogo é +Z; câmera olha para -Z; asteroides vêm em direção à câmera.
 
+## Shader espacial dos asteroides (shaders/asteroid.gdshader).
+const ASTEROID_SHADER_PATH = "res://shaders/asteroid.gdshader"
+static var _asteroid_shader: Shader = null
+static var _asteroid_material: ShaderMaterial = null
+
 @export_group("Câmera")
 ## Distância de follow da câmera em relação ao ponto focal.
 @export var follow_distance: float = 15.0
@@ -20,7 +25,7 @@ class_name AsteroidTest
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
 ## Distância inicial de spawn à frente da câmera.
-@export var spawn_distance: float = 200.0
+@export var spawn_distance: float = 400.0
 ## Tamanho mínimo do asteroide.
 @export var asteroid_size_min: float = 5.0
 ## Tamanho máximo do asteroide.
@@ -56,6 +61,11 @@ func _ready() -> void:
 		return
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 42
+	# Carrega o shader espacial dos asteroides.
+	_asteroid_shader = load(ASTEROID_SHADER_PATH) as Shader
+	if _asteroid_shader:
+		_asteroid_material = ShaderMaterial.new()
+		_asteroid_material.shader = _asteroid_shader
 	# Aplica iluminação exportada.
 	var dir_light = get_node_or_null("DirectionalLight")
 	if dir_light:
@@ -81,6 +91,9 @@ func _spawn_asteroids() -> void:
 			push_warning("AsteroidTest: não foi possível carregar asteroid_base.glb")
 			continue
 		obs.mesh = mesh
+		# Aplica o shader espacial dos asteroides.
+		if _asteroid_material:
+			obs.material_override = _asteroid_material.duplicate()
 		obs.scale = Vector3.ONE
 		obs.radius = s * 0.55
 		obs.mass = s * s * s * 0.4
@@ -154,6 +167,8 @@ func _destroy_asteroid(obs: Obstacle) -> void:
 		var fmesh := AsteroidModel.build(0, fsize)
 		if fmesh != null:
 			frag.mesh = fmesh
+			if _asteroid_material:
+				frag.material_override = _asteroid_material.duplicate()
 		frag.scale = Vector3.ONE
 		frag.radius = fs * 0.55
 		frag.mass = fs * fs * fs * 0.2
