@@ -124,11 +124,11 @@ func _ready() -> void:
 
 func _fator_profundidade(z_local: float) -> float:
 	## 0 = longe (horizonte, linha fina/ralo) · 1 = perto da nave (toma a grade, denso).
-	var z_mundo := z_local + _scroll
-	var vao := z_near - z_far
-	if vao <= 0.001:
-		return 0.0
-	return clampf((z_mundo - z_far) / vao, 0.0, 1.0)
+	# Baseado na distância até a câmera (estável mesmo com profundidade infinita).
+	var depth := -(_scroll + z_local)
+	var inicio := maxf(fade_near + fade_band, 50.0)
+	var fim := maxf(fade_end - 100.0, inicio + 1.0)
+	return clampf(1.0 - (depth - inicio) / (fim - inicio), 0.0, 1.0)
 
 
 func _altura_em(z_local: float) -> float:
@@ -191,7 +191,7 @@ func _construir() -> void:
 	_vel_x.resize(n)
 	for i in range(n):
 		_sortear_ponto(i, _sortear_z())
-		_scale[i] = _sortear_escala(_local_y[i], _local_z[i])
+		_scale[i] = _sortear_escala(_local_x[i], _local_y[i], _local_z[i])
 		_escrever(i)
 		_multimesh.set_instance_custom_data(i, Color(
 			_rng.randf(),
@@ -245,15 +245,28 @@ func _criar_material() -> ShaderMaterial:
 	return mat
 
 
-func _sortear_escala(y: float, z_local: float) -> Vector3:
-	## Tamanho aleatório: pedras maiores se concentram no centro da faixa.
+func _sortear_escala(x: float, y: float, z_local: float) -> Vector3:
+	## Tamanho aleatório: pedras maiores no centro, menores nas bordas (X e Y).
 	var u := pow(_rng.randf(), small_rock_bias)
 	var base := lerpf(rock_size_min, rock_size_max, u)
-	var h := maxf(_espessura_em(0.0, z_local), 1.0)
-	var dist_centro: float = clampf(absf(y - center_y) / h, 0.0, 1.0)
-	# No centro (dist 0) mantém o tamanho; na borda reduz, conforme o viés.
-	var fator_centro: float = lerpf(1.0, 1.0 - dist_centro * 0.65, big_center_bias)
-	var s: float = maxf(rock_size_min * 0.6, base * fator_centro)
+	var h := maxf(_espessura_em(x, z_local), 1.0)
+	var dy: float = clampf(absf(y - center_y) / h, 0.0, 1.0)
+	var dx: float = clampf(absf(x) / maxf(half_width, 1.0), 0.0, 1.0)
+	# Distância ao centro em ambos os eixos (proporcional).
+	var dist_centro: float = clampf(sqrt(dx * dx * 0.35 + dy * dy * 0.65), 0.0, 1.0)
+	# Exceção aleatória rara: às vezes ignora a regra (pedra grande na borda ou pequena no centro).
+	var excecao: float = _rng.randf()
+	var fator_centro: float
+	if excecao < 0.06:
+		# Rara: tamanho quase livre (pode ficar grande na borda).
+		fator_centro = lerpf(0.75, 1.0, _rng.randf())
+	elif excecao < 0.12:
+		# Rara: força pequeno mesmo perto do centro.
+		fator_centro = lerpf(0.45, 0.7, _rng.randf())
+	else:
+		# Normal: centro grande, borda pequena.
+		fator_centro = lerpf(1.0, 1.0 - dist_centro * 0.75, big_center_bias)
+	var s: float = maxf(rock_size_min * 0.5, base * fator_centro)
 	return Vector3(s, s * _rng.randf_range(0.85, 1.15), s * _rng.randf_range(0.85, 1.15))
 
 
@@ -268,7 +281,7 @@ func _recycle(i: int) -> void:
 	## Pedra passou da câmera: volta para a boca do cinturão (junto ao far plane)
 	## com novo formato e nova posição na faixa.
 	_sortear_ponto(i, recycle_target_z - _scroll + _rng.randf_range(-60.0, 60.0))
-	_scale[i] = _sortear_escala(_local_y[i], _local_z[i])
+	_scale[i] = _sortear_escala(_local_x[i], _local_y[i], _local_z[i])
 	_escrever(i)
 
 

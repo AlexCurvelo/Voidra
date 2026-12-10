@@ -31,8 +31,8 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export var camera_shake_speed: float = 6.0
 
 @export_group("Spawn de Asteroides")
-## Quantidade de asteroides ativos ao mesmo tempo.
-@export var spawn_count: int = 10
+## Quantidade de asteroides de perigo ativos ao mesmo tempo.
+@export var spawn_count: int = 4
 ## Distância de referência do horizonte (onde o campo fica "na linha do horizonte").
 @export_range(600.0, 1750.0, 10.0, "suffix:u") var spawn_distance: float = 1750.0
 ## Quanto mais longe (além do horizonte) o campo começa — céu limpo antes da linha aparecer.
@@ -49,8 +49,8 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export var spawn_band_center_y: float = 0.0
 ## Dispersão na profundidade (Z) dos pontos de surgimento.
 @export var spawn_spread_z: float = 40.0
-## Fração (0-1) dos asteroides que vem na direção da nave (os outros seguem reto na faixa).
-@export_range(0.0, 1.0, 0.05) var aim_at_camera_pct: float = 0.35
+## Fração (0-1) dos asteroides que vem na direção da nave (0 = nenhum, só seguem reto).
+@export_range(0.0, 1.0, 0.05) var aim_at_camera_pct: float = 0.0
 ## Tamanho mínimo do asteroide.
 @export var asteroid_size_min: float = 5.0
 ## Tamanho máximo do asteroide.
@@ -136,7 +136,7 @@ var approach_speed: float = 20.0
 ## Rugosidade das pedras (0 = espelhado, 1 = fosco).
 @export_range(0.0, 1.0, 0.01) var belt_roughness: float = 0.9
 ## Profundidade da faixa (u). 0 = infinito (o campo não tem fim, continua sempre).
-@export_range(0.0, 5000.0, 50.0, "suffix:u (0=infinito)") var belt_depth: float = 0.0
+@export_range(0.0, 8000.0, 50.0, "suffix:u (0=infinito)") var belt_depth: float = 0.0
 
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
