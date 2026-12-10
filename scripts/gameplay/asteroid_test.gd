@@ -266,7 +266,9 @@ func _criar_cinturao() -> void:
 	_belt.z_near = frente
 	# Profundidade 0 = infinito: campo sem fim (a reciclagem mantém cheio).
 	# Preenche toda a faixa visível; a reciclagem garante que nunca acaba.
-	var profundidade: float = belt_depth if belt_depth > 0.0 else 1800.0
+	var infinito: bool = belt_depth <= 0.0
+	var profundidade: float = belt_depth if not infinito else 1800.0
+	_belt.depth_mode_infinite = infinito
 	_belt.z_far = frente - maxf(profundidade, 50.0)
 	_belt.recycle_z = _camera.global_position.z + despawn_behind_distance
 	_belt.fade_end = maxf(spawn_distance, 100.0) + 40.0

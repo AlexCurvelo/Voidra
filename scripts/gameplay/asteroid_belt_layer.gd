@@ -62,6 +62,8 @@ const GRID_HALF_HEIGHT := 576.0
 @export var z_near: float = -260.0
 ## Profundidade mais distante do cinturão (local, negativo).
 @export var z_far: float = -1750.0
+## Se true, cinturão contínuo/infinito (sem curva de camadas nas pontas).
+@export var depth_mode_infinite: bool = true
 
 @export_group("Movimento")
 ## Velocidade de aproximação (u/s) — use a mesma dos asteroides de perigo.
@@ -133,23 +135,22 @@ func _fator_profundidade(z_local: float) -> float:
 
 
 func _camada_fator(z_local: float) -> float:
-	## 5 camadas na profundidade do cinturão (simétricas):
-	## inicial 30% | intermediária frente 60% | central 100% | intermediária trás 60% | final 30%.
+	## Profundidade 0 (infinito) = contínuo, sem camadas.
+	## Outros valores = curva suave na profundidade: 0, 30, 100, 30, 0.
+	if depth_mode_infinite:
+		return 1.0
 	var vao := z_near - z_far
 	if vao <= 0.001:
 		return 1.0
 	var t := clampf((z_local - z_far) / vao, 0.0, 1.0)
-	# t=0 = fundo (final) ... t=1 = frente (inicial)
-	if t >= 0.8:
-		return 0.30 # 1 inicial (frente)
-	elif t >= 0.6:
-		return 0.60 # 2 intermediária frente
-	elif t >= 0.4:
-		return 1.00 # 3 central
-	elif t >= 0.2:
-		return 0.60 # 4 intermediária trás
-	else:
-		return 0.30 # 5 final (fundo)
+	# Curva (pontos em t=0, .25, .5, .75, 1): 0, 0.30, 1.0, 0.30, 0
+	var pts := [0.0, 0.30, 1.0, 0.30, 0.0]
+	var p := t * 4.0
+	var i := int(floor(p))
+	if i >= 4:
+		return pts[4]
+	var f := p - float(i)
+	return lerpf(pts[i], pts[i + 1], f)
 
 
 func _altura_em(z_local: float) -> float:
