@@ -79,14 +79,12 @@ static func _scale_mesh(src: Mesh, tx: float, ty: float, tz: float) -> ArrayMesh
 			var v := verts[i]
 			new_verts[i] = Vector3(v.x * sx, v.y * sy, v.z * sz)
 		arrays[Mesh.ARRAY_VERTEX] = new_verts
-		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		if normals != null and normals.size() == verts.size():
-			var nn := PackedVector3Array()
-			nn.resize(normals.size())
-			for i in range(normals.size()):
-				var n := Vector3(normals[i].x / maxf(sx, 0.001), normals[i].y / maxf(sy, 0.001), normals[i].z / maxf(sz, 0.001)).normalized()
-				nn[i] = n
-			arrays[Mesh.ARRAY_NORMAL] = nn
+		# Recalcula normais suaves (remove facetas).
+		var st := SurfaceTool.new()
+		st.create_from_arrays(arrays, src.surface_get_primitive_type(si))
+		st.generate_normals()
+		st.index()
+		arrays = st.commit_to_arrays()
 		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays)
 		var mat := src.surface_get_material(si)
 		if mat != null:
