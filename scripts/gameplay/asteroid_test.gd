@@ -386,14 +386,14 @@ func _spawn_asteroids() -> void:
 	while _asteroids.size() < spawn_count:
 		var obs := _obter_do_pool()
 		obs.name = "Asteroid_%d" % _asteroids.size()
-		# Tamanho aleatório + deformação (estica 1 ou 2 eixos, 10% a 50%).
+		# Tamanho aleatório + deformação (estica 1 ou 2 eixos, 10% a 70%).
 		var s := _rng.randf_range(asteroid_size_min, asteroid_size_max)
 		var size := Vector3(s, s, s)
 		var eixos := [0, 1, 2]
 		eixos.shuffle()
 		var quantos := 1 + _rng.randi_range(0, 1)
 		for k in range(quantos):
-			var fator := _rng.randf_range(1.10, 1.50)
+			var fator := _rng.randf_range(1.10, 1.70)
 			if eixos[k] == 0:
 				size.x *= fator
 			elif eixos[k] == 1:

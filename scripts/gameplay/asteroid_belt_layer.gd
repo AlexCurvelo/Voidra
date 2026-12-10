@@ -288,7 +288,7 @@ func _sortear_escala(x: float, y: float, z_local: float) -> Vector3:
 	var quantos := 1 + _rng.randi_range(0, 1)
 	for k in range(quantos):
 		var eixo: int = eixos[k]
-		var fator := _rng.randf_range(1.10, 1.50)
+		var fator := _rng.randf_range(1.10, 1.70)
 		if eixo == 0:
 			sv.x *= fator
 		elif eixo == 1:
