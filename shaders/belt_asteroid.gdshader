@@ -24,9 +24,18 @@ uniform float fade_far_band : hint_range(0.0, 2000.0) = 400.0;
 uniform vec4 fade_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 // LOD: longe = ponto pequeno; perto = asteroide completo com material.
 uniform float detail_distance : hint_range(100.0, 4000.0) = 900.0;
+// Máscara em vesica piscis alongada (lente): minúscula longe, abre até a grade perto.
+uniform bool lens_enabled = true;
+uniform float lens_center_y = 0.0;
+uniform float lens_r_min : hint_range(5.0, 500.0) = 45.0;
+uniform float lens_r_full : hint_range(100.0, 4000.0) = 1123.0;
+uniform float lens_d_ratio_far : hint_range(0.1, 0.95) = 0.80;
+uniform float lens_d_ratio_near : hint_range(0.1, 0.95) = 0.385;
+uniform float lens_soft : hint_range(1.0, 200.0) = 50.0;
 
 varying float v_depth;
 varying float v_detail;
+varying vec2 v_local_xy;
 
 mat3 rot_x(float a) {
 	float c = cos(a);
@@ -77,6 +86,8 @@ void vertex() {
 	VERTEX = (inv_modelview * vp).xyz;
 	NORMAL = normalize(mat3(inv_modelview) * (mat3(MODELVIEW_MATRIX) * n));
 	v_depth = -vp.z;
+	vec4 world_p = MODEL_MATRIX * vec4(VERTEX, 1.0);
+	v_local_xy = world_p.xy;
 }
 
 void fragment() {
@@ -90,6 +101,17 @@ void fragment() {
 		far_f = clamp((fade_end - v_depth) / fade_far_band, 0.0, 1.0);
 	}
 	float vis = near_f * far_f;
+	// Máscara vesica piscis alongada: minúscula no horizonte, abre até a grade perto.
+	if (lens_enabled) {
+		float t = clamp(v_detail, 0.0, 1.0);
+		float R = mix(lens_r_min, lens_r_full, smoothstep(0.0, 1.0, t));
+		float dr = mix(lens_d_ratio_far, lens_d_ratio_near, smoothstep(0.0, 1.0, t));
+		float d = dr * R;
+		vec2 p = vec2(v_local_xy.x, v_local_xy.y - lens_center_y);
+		float lens = min(R - length(p - vec2(0.0, d)), R - length(p - vec2(0.0, -d)));
+		float lens_f = smoothstep(-lens_soft, lens_soft, lens);
+		vis *= lens_f;
+	}
 	// Longe: ponto simples e mais claro. Perto: material completo do asteroide.
 	float detail = smoothstep(0.0, 0.45, v_detail);
 	vec3 cor_longe = mix(fade_color.rgb, albedo.rgb, 0.65);
