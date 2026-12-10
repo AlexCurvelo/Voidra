@@ -54,12 +54,12 @@ static var _asteroid_shader_material: ShaderMaterial = null
 ## Tint de perigo do shader (0 = none, 1 = full) (apenas se use_shader = true).
 @export var shader_danger_tint: float = 0.0
 
-@export_group("Deformidade Randômica (por instância)")
+@export_group("Deformidade Orgânica (por instância)")
 ## Escala mínima de deformidade por eixo (1.0 = sem deformidade).
 @export var deform_min: float = 0.90
 ## Escala máxima de deformidade por eixo (1.0 = sem deformidade).
 @export var deform_max: float = 1.10
-## Se true, aplica deformidade randômica em cada instância (evita peças gêmeas).
+## Se true, aplica deformidade orgânica senoidal em cada instância (evita peças gêmeas sem abrir a malha).
 @export var enable_deform: bool = true
 
 @export_group("Iluminação")
@@ -123,9 +123,10 @@ func _aplicar_parametros_shader() -> void:
 
 
 func _deform_mesh(mesh: Mesh) -> Mesh:
-	## Aplica deformidade randômica por vértice para evitar peças gêmeas.
-	## Cada vértice recebe uma escala aleatória por eixo entre deform_min e deform_max.
-	## Os limites evitam desconfigurar o asset (não vira uma esfera perfeita nem colapsa).
+	## Aplica deformidade orgânica por instância sem abrir a malha.
+	## O fator de escala varia suavemente com a posição (senoidal), não por vértice isolado,
+	## então faces adjacentes se deformam de forma semelhante e a malha fica conectada.
+	## deform_min/deform_max limitam a variação máxima para não desconfigurar o asset.
 	if not enable_deform:
 		return mesh
 	var out := ArrayMesh.new()
@@ -134,21 +135,24 @@ func _deform_mesh(mesh: Mesh) -> Mesh:
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var new_verts := PackedVector3Array()
 		new_verts.resize(verts.size())
+		# Offset de fase aleatório por instância para cada asteroide ser diferente.
+		var phase_x := _rng.randf_range(0.0, 6.28)
+		var phase_y := _rng.randf_range(0.0, 6.28)
+		var phase_z := _rng.randf_range(0.0, 6.28)
 		for i in range(verts.size()):
 			var v := verts[i]
-			var sx := _rng.randf_range(deform_min, deform_max)
-			var sy := _rng.randf_range(deform_min, deform_max)
-			var sz := _rng.randf_range(deform_min, deform_max)
+			# Fator de escala suave baseado na posição (contínuo entre vértices vizinhos).
+			var nx := sin(v.x * 1.2 + phase_x)
+			var ny := sin(v.y * 1.2 + phase_y)
+			var nz := sin(v.z * 1.2 + phase_z)
+			var factor := 1.0 + (nx + ny + nz) / 3.0 * 0.15  # variação de ±15%
+			# Limita dentro de deform_min/deform_max.
+			var sx := clampf(factor, deform_min, deform_max)
+			var sy := clampf(factor, deform_min, deform_max)
+			var sz := clampf(factor, deform_min, deform_max)
 			new_verts[i] = Vector3(v.x * sx, v.y * sy, v.z * sz)
 		arrays[Mesh.ARRAY_VERTEX] = new_verts
-		# Recalcula normais para manter iluminação correta após deformidade.
-		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		if normals != null and normals.size() == verts.size():
-			var nn := PackedVector3Array()
-			nn.resize(normals.size())
-			for i in range(normals.size()):
-				nn[i] = normals[i].normalized()
-			arrays[Mesh.ARRAY_NORMAL] = nn
+		# Mantém as normais originais (iluminação preservada).
 		out.add_surface_from_arrays(mesh.surface_get_primitive_type(si), arrays)
 		var mat := mesh.surface_get_material(si)
 		if mat != null:
