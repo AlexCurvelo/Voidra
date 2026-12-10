@@ -125,8 +125,8 @@ var approach_speed: float = 20.0
 @export_range(0.0, 2.0, 0.01) var belt_emission_strength: float = 0.0
 ## Rugosidade das pedras (0 = espelhado, 1 = fosco).
 @export_range(0.0, 1.0, 0.01) var belt_roughness: float = 0.9
-## Profundidade do cinturão (u). O cinturão inteiro leva esse tempo para passar.
-@export_range(200.0, 2000.0, 50.0, "suffix:u") var belt_depth: float = 800.0
+## Profundidade da faixa (u). 0 = infinito (o campo não tem fim, continua sempre).
+@export_range(0.0, 5000.0, 50.0, "suffix:u (0=infinito)") var belt_depth: float = 0.0
 
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
@@ -250,7 +250,10 @@ func _criar_cinturao() -> void:
 	# Começa atrás do horizonte: a face da frente fica além do far plane e entra em cena.
 	var frente := -(maxf(spawn_distance, 100.0) + 100.0)
 	_belt.z_near = frente
-	_belt.z_far = frente - maxf(belt_depth, 50.0)
+	# Profundidade 0 = infinito: campo sem fim (a reciclagem mantém cheio).
+	# Usa uma faixa inicial do tamanho da visão; a reciclagem garante que nunca acaba.
+	var profundidade: float = belt_depth if belt_depth > 0.0 else 1700.0
+	_belt.z_far = frente - maxf(profundidade, 50.0)
 	_belt.recycle_z = _camera.global_position.z + despawn_behind_distance
 	_belt.fade_end = maxf(spawn_distance, 100.0) + 40.0
 	# Pedra reciclada reaparece colada no far plane: o campo nunca esvazia.
