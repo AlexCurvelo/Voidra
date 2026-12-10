@@ -5,13 +5,16 @@ class_name AsteroidBeltLayer
 ## Centenas de pedras desenhadas em UM único MultiMesh = 1 chamada de desenho.
 ## Não colide e não causa dano: é cenário.
 ##
-## Tamanho: o cinturão cobre a grade de jogo (96×96 faixas = ±864 × ±576 u) com
-## uma margem de 1,5× — ou seja, ±1296 × ±864. Assim, quando a nave está dentro
-## do cinturão, ele cobre toda a grade e sobra margem nas bordas.
+## Formato: uma FAIXA larga e fina que cruza o horizonte inteiro.
+## - Largura de 9.600 u (4.800 para cada lado): atravessa a tela toda, sem
+##   formar um bloco quadrado no meio do horizonte.
+## - Espessura de 520 u no total: de longe parece uma linha de pedras no
+##   horizonte; conforme se aproxima, as pedras próximas abrem em ângulo e
+##   cobrem a visão toda quando a nave está dentro do cinturão.
 ##
 ## Como funciona:
-## - As pedras são distribuídas num volume largo (x, y) que vai de z_far até
-##   perto da câmera. Com a perspectiva, isso desenha a faixa do horizonte.
+## - As pedras são distribuídas num volume que vai de z_far até perto da câmera.
+##   Com a perspectiva, isso desenha a faixa do horizonte.
 ## - O nó inteiro avança em +Z (mesma velocidade do jogo); cada pedra que passa
 ##   da câmera volta para o fim do cinturão — paralaxe real, sem "sumir no nada".
 ## - Perto da câmera as pedras se dissolvem na cor do fundo (fade suave), então
@@ -25,19 +28,29 @@ const BELT_SHADER_PATH := "res://shaders/belt_asteroid.gdshader"
 const GRID_HALF_WIDTH := 864.0
 const GRID_HALF_HEIGHT := 576.0
 
-@export_group("Tamanho")
-## Quantas vezes a grade de jogo o cinturão ocupa (1,5 = 50% de margem).
-@export_range(1.0, 3.0, 0.05) var grid_coverage: float = 1.5
+@export_group("Formato da Faixa")
+## Largura da faixa, de cada lado (u) — cruza o horizonte inteiro.
+@export_range(1000.0, 8000.0, 100.0, "suffix:u") var half_width: float = 4800.0
+## Espessura base da faixa, para cima e para baixo (u).
+@export_range(40.0, 900.0, 10.0, "suffix:u") var half_height: float = 260.0
+## Altura do centro da faixa (0 = linha do horizonte).
+@export_range(-600.0, 600.0, 5.0, "suffix:u") var center_y: float = 0.0
+## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).
+@export_range(0.0, 1.0, 0.05) var irregularity: float = 0.55
+## Tamanho das "ondas" da borda irregular (maior = recortes mais largos).
+@export_range(100.0, 2000.0, 50.0, "suffix:u") var irregularity_scale: float = 600.0
 
 @export_group("Quantidade e Tamanho das Pedras")
 ## Quantas pedras decorativas o cinturão tem (custo: 1 draw call).
-@export var instance_count: int = 1500
+@export var instance_count: int = 3000
 ## Tamanho mínimo de uma pedra (u).
 @export var rock_size_min: float = 6.0
 ## Tamanho máximo de uma pedra (u).
 @export var rock_size_max: float = 36.0
 ## >1 = mais pedras pequenas que grandes (2 = maioria pequena).
 @export_range(1.0, 4.0, 0.1) var small_rock_bias: float = 2.0
+## Quanto os asteroides maiores se concentram no centro da faixa (0 = espalhados).
+@export_range(0.0, 1.0, 0.05) var big_center_bias: float = 0.75
 
 @export_group("Profundidade")
 ## Profundidade mais próxima da câmera no início (local, negativo).
@@ -50,16 +63,23 @@ const GRID_HALF_HEIGHT := 576.0
 @export var scroll_speed: float = 20.0
 ## z do mundo em que a pedra "passa" a câmera e volta para o fim do cinturão.
 @export var recycle_z: float = 75.0
+## Profundidade (z do mundo) onde a pedra reciclada reaparece — logo à frente do
+## far plane, para o campo nunca esvaziar depois que a nave entra no cinturão.
+@export var recycle_target_z: float = -1750.0
 ## Semente do formato: mesmo valor = mesmo cinturão toda vez.
 @export var belt_seed: int = 20261210
+## Desvio vertical máximo das pedras (u/s) — algumas sobem, outras descem.
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_y_max: float = 6.0
+## Desvio lateral máximo das pedras (u/s).
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_x_max: float = 1.5
 
 @export_group("Visual")
 ## Distância máxima desenhada (esconde a borda do cinturão).
 @export var fade_end: float = 1780.0
 ## Distância a partir da qual as pedras começam a desaparecer ao se aproximar.
-@export var fade_near: float = 250.0
+@export var fade_near: float = 60.0
 ## Largura da faixa de desaparecimento perto da câmera (fade suave).
-@export var fade_band: float = 350.0
+@export var fade_band: float = 150.0
 ## Cor para a qual as pedras se dissolvem ao se aproximar (use a cor do fundo/fog).
 @export var fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Se true, as pedras giram lentamente (feito no shader).
@@ -82,18 +102,43 @@ var _local_x: PackedFloat32Array = PackedFloat32Array()
 var _local_y: PackedFloat32Array = PackedFloat32Array()
 var _local_z: PackedFloat32Array = PackedFloat32Array()
 var _scale: PackedVector3Array = PackedVector3Array()
+var _vel_y: PackedFloat32Array = PackedFloat32Array()
+var _vel_x: PackedFloat32Array = PackedFloat32Array()
 var _scroll: float = 0.0
 var _rebase_dist: float = 5000.0
-var _half_w: float = GRID_HALF_WIDTH * 1.5
-var _half_h: float = GRID_HALF_HEIGHT * 1.5
 
 
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = belt_seed
-	_half_w = GRID_HALF_WIDTH * grid_coverage
-	_half_h = GRID_HALF_HEIGHT * grid_coverage
 	_construir()
+
+
+func _espessura_em(x: float, z: float) -> float:
+	## Espessura local da faixa: varia com x/z para a borda ficar irregular.
+	var base := half_height
+	if irregularity <= 0.0:
+		return base
+	var s := maxf(irregularity_scale, 1.0)
+	var onda := sin(x * 1.7 / s + z * 0.9 / s) * 0.55
+	onda += sin(x * 0.6 / s - z * 1.3 / s + 1.2) * 0.3
+	onda += sin(x * 3.1 / s + z * 0.4 / s + 2.4) * 0.15
+	# 1.0 = borda normal; varia entre (1-irregularity) e (1+irregularity*0.4).
+	var fator: float = clampf(1.0 + onda * irregularity, 0.25, 1.5)
+	return base * fator
+
+
+func _sortear_ponto(i: int, z_local: float) -> void:
+	## Sorteia posição dentro da faixa irregular. Pedras maiores ficam mais perto do centro.
+	_local_z[i] = z_local
+	_local_x[i] = _rng.randf_range(-half_width, half_width)
+	var h := _espessura_em(_local_x[i], z_local)
+	# Distribuição em "sino": a maioria nasce perto do centro da faixa.
+	var t: float = (_rng.randf() + _rng.randf() + _rng.randf()) / 3.0 * 2.0 - 1.0
+	_local_y[i] = center_y + t * h
+	# Deriva: algumas pedras sobem, outras descem, conforme a trajetória.
+	_vel_y[i] = _rng.randf_range(-drift_y_max, drift_y_max)
+	_vel_x[i] = _rng.randf_range(-drift_x_max, drift_x_max)
 
 
 func _construir() -> void:
@@ -113,11 +158,11 @@ func _construir() -> void:
 	_local_y.resize(n)
 	_local_z.resize(n)
 	_scale.resize(n)
+	_vel_y.resize(n)
+	_vel_x.resize(n)
 	for i in range(n):
-		_local_z[i] = _rng.randf_range(z_far, z_near)
-		_local_x[i] = _rng.randf_range(-_half_w, _half_w)
-		_local_y[i] = _rng.randf_range(-_half_h, _half_h)
-		_scale[i] = _sortear_escala()
+		_sortear_ponto(i, _rng.randf_range(z_far, z_near))
+		_scale[i] = _sortear_escala(_local_y[i])
 		_escrever(i)
 		_multimesh.set_instance_custom_data(i, Color(
 			_rng.randf(),
@@ -130,15 +175,15 @@ func _construir() -> void:
 	_mm.material_override = mat
 	_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# O nó se move em +Z, então a caixa de visibilidade precisa cobrir o deslocamento.
+	var meia_altura := half_height + absf(center_y) + 100.0
 	_mm.custom_aabb = AABB(
-		Vector3(-_half_w - 100.0, -_half_h - 100.0, z_far - _rebase_dist - 200.0),
-		Vector3((_half_w + 100.0) * 2.0, (_half_h + 100.0) * 2.0, _rebase_dist + 1000.0))
+		Vector3(-half_width - 100.0, -meia_altura, z_far - _rebase_dist - 200.0),
+		Vector3((half_width + 100.0) * 2.0, meia_altura * 2.0, _rebase_dist + 1000.0))
 	add_child(_mm)
 	VoidraLog.info("ASTEROID_TEST", "cinturao_criado", {
 		"pedras": n,
-		"largura": _half_w * 2.0,
-		"altura": _half_h * 2.0,
-		"cobertura_grade": grid_coverage,
+		"largura": half_width * 2.0,
+		"altura": half_height * 2.0,
 		"distancia_fim": z_far
 	})
 
@@ -168,10 +213,15 @@ func _criar_material() -> ShaderMaterial:
 	return mat
 
 
-func _sortear_escala() -> Vector3:
-	## Tamanho aleatório com viés para pedras pequenas.
+func _sortear_escala(y: float) -> Vector3:
+	## Tamanho aleatório: pedras maiores se concentram no centro da faixa.
 	var u := pow(_rng.randf(), small_rock_bias)
-	var s := lerpf(rock_size_min, rock_size_max, u)
+	var base := lerpf(rock_size_min, rock_size_max, u)
+	var h := _espessura_em(0.0, 0.0)
+	var dist_centro: float = clampf(absf(y - center_y) / maxf(h, 1.0), 0.0, 1.0)
+	# No centro (dist 0) mantém o tamanho; na borda reduz, conforme o viés.
+	var fator_centro: float = lerpf(1.0, 1.0 - dist_centro * 0.65, big_center_bias)
+	var s: float = maxf(rock_size_min * 0.6, base * fator_centro)
 	return Vector3(s, s * _rng.randf_range(0.85, 1.15), s * _rng.randf_range(0.85, 1.15))
 
 
@@ -183,11 +233,10 @@ func _escrever(i: int) -> void:
 
 
 func _recycle(i: int) -> void:
-	## Pedra passou da câmera: volta para o fim do cinturão com novo formato.
-	_local_z[i] = z_far - _scroll
-	_local_x[i] = _rng.randf_range(-_half_w, _half_w)
-	_local_y[i] = _rng.randf_range(-_half_h, _half_h)
-	_scale[i] = _sortear_escala()
+	## Pedra passou da câmera: volta para a boca do cinturão (junto ao far plane)
+	## com novo formato e nova posição na faixa.
+	_sortear_ponto(i, recycle_target_z - _scroll + _rng.randf_range(-60.0, 60.0))
+	_scale[i] = _sortear_escala(_local_y[i])
 	_escrever(i)
 
 
@@ -211,5 +260,21 @@ func _process(delta: float) -> void:
 	for i in range(n):
 		if _scroll + _local_z[i] > recycle_z:
 			_recycle(i)
+		else:
+			# Deriva suave: as pedras sobem/descem conforme a trajetória.
+			if _vel_y[i] != 0.0 or _vel_x[i] != 0.0:
+				_local_y[i] += _vel_y[i] * delta
+				_local_x[i] += _vel_x[i] * delta
+				# Mantém a pedra dentro da faixa (rebate suavemente na borda irregular).
+				var h := _espessura_em(_local_x[i], _local_z[i])
+				var limite := center_y + h
+				var limite_b := center_y - h
+				if _local_y[i] > limite:
+					_local_y[i] = limite
+					_vel_y[i] = -absf(_vel_y[i]) * 0.5
+				elif _local_y[i] < limite_b:
+					_local_y[i] = limite_b
+					_vel_y[i] = absf(_vel_y[i]) * 0.5
+				_escrever(i)
 	if _scroll > _rebase_dist:
 		_rebase()
