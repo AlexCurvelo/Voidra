@@ -135,22 +135,23 @@ func _fator_profundidade(z_local: float) -> float:
 
 
 func _camada_fator(z_local: float) -> float:
-	## Profundidade 0 (infinito) = contínuo, sem camadas.
-	## Outros valores = curva suave na profundidade: 0, 30, 100, 30, 0.
-	if depth_mode_infinite:
-		return 1.0
+	## Profundidade 0 (infinito) = entra em curva e depois fica contínuo (sem corte no fim).
+	## Outros valores = curva completa na profundidade: 0, 30, 100, 30, 0.
 	var vao := z_near - z_far
 	if vao <= 0.001:
 		return 1.0
 	var t := clampf((z_local - z_far) / vao, 0.0, 1.0)
-	# Curva (pontos em t=0, .25, .5, .75, 1): 0, 0.30, 1.0, 0.30, 0
-	var pts := [0.0, 0.30, 1.0, 0.30, 0.0]
+	# Curva finita: 0, 30, 100, 30, 0 (sobe e desce).
+	# Infinita: 0, 30, 100, 100, 100 (sobe e permanece contínuo).
+	var pts: Array = [0.0, 0.30, 1.0, 0.30, 0.0]
+	if depth_mode_infinite:
+		pts = [0.0, 0.30, 1.0, 1.0, 1.0]
 	var p := t * 4.0
 	var i := int(floor(p))
 	if i >= 4:
-		return pts[4]
+		return float(pts[4])
 	var f := p - float(i)
-	return lerpf(pts[i], pts[i + 1], f)
+	return lerpf(float(pts[i]), float(pts[i + 1]), f)
 
 
 func _altura_em(z_local: float) -> float:
