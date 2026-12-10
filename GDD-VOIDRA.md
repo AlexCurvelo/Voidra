@@ -386,6 +386,18 @@ Meteoros são **categoria separada** de asteroides: spawner próprio (`SpawnerMe
 
 ---
 
+## Cinturão de Asteroides — expectativa (em validação)
+
+> Status: em validação na cena isolada `scenes/gameplay/asteroid_test.tscn`. A forma de surgimento (lente vesica piscis alongada) ainda não foi aprovada.
+
+- **Surgimento:** nasce muito longe, no horizonte, como algo **minúsculo** (quase uma linha/pontos), em fade-in suave — nunca aparece de repente.
+- **Forma/abertura:** surge como uma **lente alongada (vesica piscis alongada)** no centro e vai se abrindo com a aproximação, até tomar a tela. Quando a nave está dentro do cinturão, a faixa cobre **1,2× a grade de movimento** (além da área de manobra).
+- **Continuidade:** campo contínuo, sem cortes/interrupções. Profundidade 0 = infinito (o cinturão não termina).
+- **Densidade e escala:** longe começa ralo (pontos/grupos de pontos); ao avançar a densidade aumenta e os asteroides passam a ser desenhados por completo, com material, até preencher a grade. Asteroides **maiores no centro** e **menores nas bordas** (em ambos os eixos), com exceções aleatórias pouco frequentes.
+- **Perigo antes da entrada:** os asteroides que antecedem a entrada do cinturão não vêm de encontro à câmera — seguem a faixa.
+
+---
+
 ## "Não faremos" (v1) — lei até o deploy
 
 - Rotação 360° (Roll/Pitch/Yaw) **ativada pelo jogador**
