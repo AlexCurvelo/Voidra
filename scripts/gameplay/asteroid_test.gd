@@ -33,10 +33,12 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export_group("Spawn de Asteroides")
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
-## Distância inicial de spawn à frente da câmera (máx 1750 u por causa do far plane 1800 u).
+## Distância de referência do horizonte (onde o campo fica "na linha do horizonte").
 @export_range(600.0, 1750.0, 10.0, "suffix:u") var spawn_distance: float = 1750.0
-## Tempo (s) que o campo leva do horizonte até chegar na nave. Arraste o slider.
-@export_range(5.0, 120.0, 1.0, "suffix:s") var approach_time_s: float = 30.0
+## Quanto mais longe (além do horizonte) o campo começa — céu limpo antes da linha aparecer.
+@export_range(0.0, 4000.0, 50.0, "suffix:u") var spawn_start_extra: float = 1500.0
+## Tempo (s) até o campo alcançar a nave. Arraste o slider.
+@export_range(5.0, 180.0, 1.0, "suffix:s") var approach_time_s: float = 45.0
 ## Distância mínima de spawn (piso para spawn escalonado).
 @export var spawn_distance_min: float = 1100.0
 ## Metade da largura da faixa de surgimento (u) — ±864 = toda a grade (96 faixas × 18 u).
@@ -202,8 +204,8 @@ func _ready() -> void:
 		return
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 42
-	# Velocidade do campo: distância do horizonte dividida pelo tempo de chegada (30 s).
-	approach_speed = spawn_distance / maxf(approach_time_s, 0.1)
+	# Velocidade do campo: distância total (horizonte + extra) dividida pelo tempo de chegada.
+	approach_speed = (spawn_distance + spawn_start_extra) / maxf(approach_time_s, 0.1)
 	# Carrega o shader espacial apenas se use_shader for true.
 	if use_shader:
 		_asteroid_shader = load(ASTEROID_SHADER_PATH) as Shader
@@ -250,8 +252,8 @@ func _criar_cinturao() -> void:
 	_belt.emission_strength = belt_emission_strength
 	_belt.roughness = belt_roughness
 	_belt.scroll_speed = approach_speed
-	# Começa além do horizonte (céu limpo): surge como uma linha e vai crescendo.
-	var frente := -(maxf(spawn_distance, 100.0) + 800.0)
+	# Começa bem além do horizonte (céu limpo): surge como uma linha distante e vai crescendo.
+	var frente := -(maxf(spawn_distance, 100.0) + maxf(spawn_start_extra, 0.0))
 	_belt.z_near = frente
 	# Profundidade 0 = infinito: campo sem fim (a reciclagem mantém cheio).
 	# Usa uma faixa inicial do tamanho da visão; a reciclagem garante que nunca acaba.

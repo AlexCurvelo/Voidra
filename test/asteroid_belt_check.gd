@@ -7,7 +7,7 @@ extends SceneTree
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/gameplay/asteroid_test.tscn")
 	var root = packed.instantiate()
-	# Simula o slider do Inspector: 60 s em vez dos 30 s padrão.
+	# Simula o slider do Inspector: 60 s para chegar.
 	root.approach_time_s = 60.0
 	get_root().add_child(root)
 	await process_frame
@@ -45,7 +45,7 @@ func _initialize() -> void:
 	var cruza_tela: bool = layer.half_width > meia_tela
 
 	var ok_horizonte: bool = layer.z_near <= -root.spawn_distance
-	var ok_tempo: bool = absf(root.approach_speed - root.spawn_distance / root.approach_time_s) < 0.01
+	var ok_tempo: bool = absf(root.approach_speed - (root.spawn_distance + root.spawn_start_extra) / root.approach_time_s) < 0.01
 	var ok_mesma_vel: bool = absf(vel_cinturao - root.approach_speed) < 0.01
 
 	# Simula 120 s: céu limpo no início, depois entra no cinturão e o campo continua cheio.
