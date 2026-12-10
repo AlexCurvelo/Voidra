@@ -20,7 +20,7 @@ class_name AsteroidTest
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
 ## Distância inicial de spawn à frente da câmera.
-@export var spawn_distance: float = 100.0
+@export var spawn_distance: float = 200.0
 ## Tamanho mínimo do asteroide.
 @export var asteroid_size_min: float = 5.0
 ## Tamanho máximo do asteroide.
