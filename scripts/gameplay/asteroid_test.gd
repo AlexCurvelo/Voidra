@@ -25,7 +25,7 @@ static var _asteroid_material: ShaderMaterial = null
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
 ## Distância inicial de spawn à frente da câmera.
-@export var spawn_distance: float = 400.0
+@export var spawn_distance: float = 600.0
 ## Tamanho mínimo do asteroide.
 @export var asteroid_size_min: float = 5.0
 ## Tamanho máximo do asteroide.
@@ -141,6 +141,17 @@ func _process(delta: float) -> void:
 		obs.position += obs.velocity * delta
 		if obs.tumble:
 			obs.tumble.apply_to(obs, delta)
+		# Colisão entre asteroides (pares).
+		var j: int = i + 1
+		while j < _asteroids.size():
+			var other: Obstacle = _asteroids[j]
+			if is_instance_valid(other) and not other.is_queued_for_deletion() \
+					and not obs.is_queued_for_deletion():
+				var dist: float = obs.global_position.distance_to(other.global_position)
+				var min_dist: float = obs.radius + other.radius
+				if dist < min_dist:
+					_apply_asteroid_collision(obs, other)
+			j += 1
 		# Contato com a câmera → destrói e fragmenta.
 		if destroy_on_camera_contact \
 				and obs.global_position.distance_to(_camera.global_position) < contact_distance:
@@ -153,6 +164,34 @@ func _process(delta: float) -> void:
 	if _asteroids.size() < spawn_count:
 		_spawn_asteroids()
 
+
+func _apply_asteroid_collision(a: Obstacle, b: Obstacle) -> void:
+	if not is_instance_valid(a) or not is_instance_valid(b):
+		return
+	if not a.is_inside_tree() or not b.is_inside_tree():
+		return
+	# Troca de velocidade (colisão elástica simples, igual massa reduzida).
+	var va := a.velocity
+	var vb := b.velocity
+	a.velocity = vb
+	b.velocity = va
+	# Pequeno impulso de separação para não grudar.
+	var dir := (a.global_position - b.global_position).normalized()
+	if dir.length_squared() < 0.0001:
+		dir = Vector3(1.0, 0.0, 0.0)
+	a.position += dir * 0.5
+	b.position -= dir * 0.5
+	# Dano na colisão: danifica ambos; se atingir o limite, fragmenta.
+	var destroyed_a := a.apply_damage(false)
+	var destroyed_b := b.apply_damage(false)
+	if destroyed_a:
+		_destroy_asteroid(a)
+	if destroyed_b:
+		_destroy_asteroid(b)
+	VoidraLog.info("ASTEROID_TEST", "asteroid_collision", {
+		"id_a": a.get_instance_id(), "id_b": b.get_instance_id(),
+		"distance": snappedf(a.global_position.distance_to(b.global_position), 0.01)
+	})
 
 func _destroy_asteroid(obs: Obstacle) -> void:
 	if not is_instance_valid(obs) or not obs.is_inside_tree():
