@@ -28,7 +28,7 @@ static var _asteroid_shader_material: ShaderMaterial = null
 ## Quantidade de pontos de surgimento (ex.: 3 = esquerda, centro, direita).
 @export var spawn_points: int = 3
 ## Distância inicial de spawn à frente da câmera.
-@export var spawn_distance: float = 600.0
+@export var spawn_distance: float = 800.0
 ## Dispersão horizontal entre os pontos de surgimento.
 @export var spawn_spread_x: float = 150.0
 ## Dispersão vertical dos pontos de surgimento.
