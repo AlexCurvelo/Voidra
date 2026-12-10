@@ -16,6 +16,10 @@ uniform vec4 emission_color : source_color = vec4(0.2, 0.25, 0.35, 1.0);
 uniform bool enable_tumble = true;
 uniform float tumble_strength : hint_range(0.0, 4.0) = 1.0;
 uniform float fade_end = 520.0;
+// Suaviza a saída das pedras do cinturão perto da câmera (mistura com a cor do fundo).
+uniform float fade_near = 0.0;
+uniform float fade_band = 0.0;
+uniform vec4 fade_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 
 varying float v_depth;
 
@@ -64,11 +68,16 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = albedo.rgb;
+	// Fade suave perto da câmera: a pedra se dissolve na cor do fundo (sem transparência).
+	float near_f = 1.0;
+	if (fade_band > 0.0) {
+		near_f = clamp((v_depth - fade_near) / fade_band, 0.0, 1.0);
+	}
+	ALBEDO = mix(fade_color.rgb, albedo.rgb, near_f);
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	EMISSION = emission_color.rgb * emission_strength + rim_color.rgb * rim * rim_strength;
+	EMISSION = (emission_color.rgb * emission_strength + rim_color.rgb * rim * rim_strength) * near_f;
 	// Corte distante barato; fog do ambiente faz o resto.
 	if (v_depth > fade_end) {
 		discard;

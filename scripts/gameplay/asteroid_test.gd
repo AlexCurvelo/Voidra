@@ -33,24 +33,28 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export_group("Spawn de Asteroides")
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
-## Quantidade de pontos de surgimento (ex.: 3 = esquerda, centro, direita).
-@export var spawn_points: int = 3
 ## Distância inicial de spawn à frente da câmera (máx 1750 u por causa do far plane 1800 u).
 @export var spawn_distance: float = 1750.0
+## Tempo (s) que o campo leva do horizonte até chegar na nave. Ajuste livre.
+@export var approach_time_s: float = 30.0
 ## Distância mínima de spawn (piso para spawn escalonado).
 @export var spawn_distance_min: float = 1100.0
-## Dispersão horizontal entre os pontos de surgimento.
-@export var spawn_spread_x: float = 150.0
-## Dispersão vertical dos pontos de surgimento.
-@export var spawn_spread_y: float = 60.0
+## Metade da largura da faixa de surgimento (u) — ±864 = toda a grade (96 faixas × 18 u).
+@export var spawn_band_half_width: float = 864.0
+## Altura da faixa de surgimento (u) — 1152 = toda a grade (96 faixas × 12 u).
+@export var spawn_band_height: float = 1152.0
+## Altura central da faixa de surgimento (0 = linha do horizonte).
+@export var spawn_band_center_y: float = 0.0
 ## Dispersão na profundidade (Z) dos pontos de surgimento.
 @export var spawn_spread_z: float = 40.0
+## Fração (0-1) dos asteroides que vem na direção da nave (os outros seguem reto na faixa).
+@export_range(0.0, 1.0, 0.05) var aim_at_camera_pct: float = 0.35
 ## Tamanho mínimo do asteroide.
 @export var asteroid_size_min: float = 5.0
 ## Tamanho máximo do asteroide.
 @export var asteroid_size_max: float = 20.0
-## Velocidade de aproximação em direção à câmera.
-@export var approach_speed: float = 20.0
+## Velocidade de aproximação em direção à câmera (calculada a partir do tempo).
+var approach_speed: float = 20.0
 ## Se true, re-spawna automaticamente ao ser destruído.
 @export var auto_respawn: bool = true
 ## Tempo de reação para spawn escalonado (s). Distância = base + vel × tempo_reacao.
@@ -85,6 +89,26 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export var emerge_time_near: float = 3.5
 ## Se true, usa pool pré-aquecido (reutiliza Obstacles via reset_for_pool).
 @export var use_pool: bool = true
+
+@export_group("Cinturão de Fundo (Decoração)")
+## Se true, cria o cinturão decorativo (1 draw call, sem colisão).
+@export var belt_enabled: bool = true
+## Quantidade de pedras decorativas do cinturão.
+@export var belt_instance_count: int = 1500
+## Quantas vezes a grade de jogo o cinturão ocupa (1,5 = 50% de margem).
+@export_range(1.0, 3.0, 0.05) var belt_grid_coverage: float = 1.5
+## Tamanho mínimo das pedras decorativas (u).
+@export var belt_rock_size_min: float = 6.0
+## Tamanho máximo das pedras decorativas (u).
+@export var belt_rock_size_max: float = 36.0
+## Distância em que as pedras do cinturão começam a desaparecer perto da câmera.
+@export var belt_fade_near: float = 250.0
+## Largura do desaparecimento suave do cinturão perto da câmera.
+@export var belt_fade_band: float = 350.0
+## Cor para a qual o cinturão se dissolve ao se aproximar (cor do fundo/fog).
+@export var belt_fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
+## Profundidade do cinturão (u). O cinturão inteiro leva esse tempo para passar.
+@export var belt_depth: float = 800.0
 
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
@@ -143,6 +167,8 @@ var _asteroids: Array[Obstacle] = []
 var _pool: Array[Obstacle] = []
 var _rng: RandomNumberGenerator = null
 var _shake_timer: float = 0.0
+## Cinturão decorativo de fundo (MultiMesh, sem colisão).
+var _belt: AsteroidBeltLayer = null
 ## Cooldown de dano por instância de asteroide (id → segundos restantes).
 var _collision_cooldowns: Dictionary = {}
 ## Medidor de dano acumulado (0..100); ao chegar em 100 o teste "morre".
@@ -156,6 +182,8 @@ func _ready() -> void:
 		return
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 42
+	# Velocidade do campo: distância do horizonte dividida pelo tempo de chegada (30 s).
+	approach_speed = spawn_distance / maxf(approach_time_s, 0.1)
 	# Carrega o shader espacial apenas se use_shader for true.
 	if use_shader:
 		_asteroid_shader = load(ASTEROID_SHADER_PATH) as Shader
@@ -174,7 +202,31 @@ func _ready() -> void:
 	# Pré-aquece o pool se use_pool for true.
 	if use_pool:
 		_preaquecer_pool()
+	# Cinturão decorativo atrás dos asteroides de perigo.
+	if belt_enabled:
+		_criar_cinturao()
 	_spawn_asteroids()
+
+
+func _criar_cinturao() -> void:
+	## Cria o cinturão decorativo alinhado à faixa de spawn dos asteroides.
+	_belt = AsteroidBeltLayer.new()
+	_belt.name = "CinturaoFundo"
+	_belt.instance_count = belt_instance_count
+	_belt.grid_coverage = belt_grid_coverage
+	_belt.rock_size_min = belt_rock_size_min
+	_belt.rock_size_max = belt_rock_size_max
+	_belt.fade_near = belt_fade_near
+	_belt.fade_band = belt_fade_band
+	_belt.fade_color = belt_fade_color
+	_belt.scroll_speed = approach_speed
+	# Começa atrás do horizonte: a face da frente fica além do far plane e entra em cena.
+	var frente := -(maxf(spawn_distance, 100.0) + 100.0)
+	_belt.z_near = frente
+	_belt.z_far = frente - maxf(belt_depth, 50.0)
+	_belt.recycle_z = _camera.global_position.z + despawn_behind_distance
+	_belt.fade_end = maxf(spawn_distance, 100.0) + 40.0
+	add_child(_belt)
 
 
 func _preaquecer_pool() -> void:
@@ -320,24 +372,22 @@ func _spawn_asteroids() -> void:
 		shape.shape = SphereShape3D.new()
 		(shape.shape as SphereShape3D).radius = s * 0.55
 		obs.add_child(shape)
-		# Calcula os pontos de surgimento à frente da câmera (ex.: 3 pontos: esquerda, centro, direita).
+		# Faixa de surgimento: nasce ao longo do cinturão (largura, altura e profundidade).
 		var forward := -_camera.global_transform.basis.z
 		var right := _camera.global_transform.basis.x
 		var up := _camera.global_transform.basis.y
 		var center := _camera.global_position + forward * distancia
-		# Escolhe um dos pontos de surgimento aleatoriamente.
-		var point_idx := _rng.randi_range(0, maxf(spawn_points - 1, 0))
-		# Distribui os pontos horizontalmente em torno do centro.
-		var point_offset := right * ((float(point_idx) - float(spawn_points - 1) * 0.5) * spawn_spread_x)
-		var spawn_point := center + point_offset
-		# Pequeno desvio aleatório ao redor do ponto escolhido.
-		var offset := right * _rng.randf_range(-spawn_spread_x * 0.25, spawn_spread_x * 0.25) \
-			+ up * _rng.randf_range(-spawn_spread_y, spawn_spread_y) \
+		var offset := right * _rng.randf_range(-spawn_band_half_width, spawn_band_half_width) \
+			+ up * (spawn_band_center_y + _rng.randf_range(-0.5, 0.5) * spawn_band_height) \
 			+ forward * _rng.randf_range(-spawn_spread_z, spawn_spread_z)
-		var pos := spawn_point + offset
+		var pos := center + offset
 		obs.position = pos
-		# Velocidade em direção à câmera (-Z).
-		var dir := (_camera.global_position - pos).normalized()
+		# Velocidade: a maioria segue reto na faixa (fluxo do jogo); uma parte
+		# vem na direção da nave para criar perigo real.
+		# -forward = fluxo em direção à câmera (a câmera olha para -Z).
+		var dir := -forward
+		if _rng.randf() < aim_at_camera_pct:
+			dir = (_camera.global_position - pos).normalized()
 		obs.velocity = dir * approach_speed
 		obs.rebuild_tumble()
 		# Emerge diferenciado por distância.
@@ -353,7 +403,9 @@ func _spawn_asteroids() -> void:
 			obs.set_process(true)
 			obs.set_physics_process(true)
 		obs.add_to_group("obstacle")
-		add_child(obs)
+		# Obstáculos do pool já estão na árvore; só adiciona os criados agora.
+		if obs.get_parent() == null:
+			add_child(obs)
 		_asteroids.append(obs)
 
 
