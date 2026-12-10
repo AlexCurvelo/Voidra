@@ -64,6 +64,14 @@ const GRID_HALF_HEIGHT := 576.0
 @export var fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Se true, as pedras giram lentamente (feito no shader).
 @export var enable_tumble: bool = true
+## Força do giro das pedras (shader) — 0 = pedras paradas.
+@export_range(0.0, 4.0, 0.05) var tumble_strength: float = 0.6
+## Brilho de borda das pedras (0 = sem contorno iluminado).
+@export_range(0.0, 2.0, 0.01) var rim_strength: float = 0.18
+## Emissão das pedras (0 = sem brilho próprio, só luz do sol).
+@export_range(0.0, 2.0, 0.01) var emission_strength: float = 0.0
+## Rugosidade do material (0 = espelhado, 1 = fosco como pedra).
+@export_range(0.0, 1.0, 0.01) var roughness: float = 0.9
 ## Quanto maior, mais forte a curvatura visual do cinturão nas laterais.
 @export var curve_x: float = 0.0
 
@@ -152,7 +160,10 @@ func _criar_material() -> ShaderMaterial:
 	mat.set_shader_parameter("fade_band", fade_band)
 	mat.set_shader_parameter("fade_color", fade_color)
 	mat.set_shader_parameter("enable_tumble", enable_tumble)
-	mat.set_shader_parameter("tumble_strength", 0.6)
+	mat.set_shader_parameter("tumble_strength", tumble_strength)
+	mat.set_shader_parameter("rim_strength", rim_strength)
+	mat.set_shader_parameter("emission_strength", emission_strength)
+	mat.set_shader_parameter("roughness", roughness)
 	mat.set_shader_parameter("belt_curve_x", curve_x)
 	return mat
 

@@ -7,6 +7,8 @@ extends SceneTree
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/gameplay/asteroid_test.tscn")
 	var root = packed.instantiate()
+	# Simula o slider do Inspector: 60 s em vez dos 30 s padrão.
+	root.approach_time_s = 60.0
 	get_root().add_child(root)
 	await process_frame
 	await process_frame

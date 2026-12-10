@@ -34,9 +34,9 @@ static var _asteroid_shader_material: ShaderMaterial = null
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
 ## Distância inicial de spawn à frente da câmera (máx 1750 u por causa do far plane 1800 u).
-@export var spawn_distance: float = 1750.0
-## Tempo (s) que o campo leva do horizonte até chegar na nave. Ajuste livre.
-@export var approach_time_s: float = 30.0
+@export_range(600.0, 1750.0, 10.0, "suffix:u") var spawn_distance: float = 1750.0
+## Tempo (s) que o campo leva do horizonte até chegar na nave. Arraste o slider.
+@export_range(5.0, 120.0, 1.0, "suffix:s") var approach_time_s: float = 30.0
 ## Distância mínima de spawn (piso para spawn escalonado).
 @export var spawn_distance_min: float = 1100.0
 ## Metade da largura da faixa de surgimento (u) — ±864 = toda a grade (96 faixas × 18 u).
@@ -94,21 +94,29 @@ var approach_speed: float = 20.0
 ## Se true, cria o cinturão decorativo (1 draw call, sem colisão).
 @export var belt_enabled: bool = true
 ## Quantidade de pedras decorativas do cinturão.
-@export var belt_instance_count: int = 1500
+@export_range(0, 4000, 50) var belt_instance_count: int = 1500
 ## Quantas vezes a grade de jogo o cinturão ocupa (1,5 = 50% de margem).
 @export_range(1.0, 3.0, 0.05) var belt_grid_coverage: float = 1.5
 ## Tamanho mínimo das pedras decorativas (u).
-@export var belt_rock_size_min: float = 6.0
+@export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_min: float = 6.0
 ## Tamanho máximo das pedras decorativas (u).
-@export var belt_rock_size_max: float = 36.0
+@export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_max: float = 36.0
 ## Distância em que as pedras do cinturão começam a desaparecer perto da câmera.
-@export var belt_fade_near: float = 250.0
+@export_range(0.0, 800.0, 10.0, "suffix:u") var belt_fade_near: float = 250.0
 ## Largura do desaparecimento suave do cinturão perto da câmera.
-@export var belt_fade_band: float = 350.0
+@export_range(0.0, 800.0, 10.0, "suffix:u") var belt_fade_band: float = 350.0
 ## Cor para a qual o cinturão se dissolve ao se aproximar (cor do fundo/fog).
 @export var belt_fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
+## Força do giro das pedras (shader) — 0 = pedras paradas.
+@export_range(0.0, 4.0, 0.05) var belt_tumble_strength: float = 0.6
+## Brilho de contorno das pedras (0 = sem contorno iluminado).
+@export_range(0.0, 2.0, 0.01) var belt_rim_strength: float = 0.18
+## Emissão das pedras (0 = só luz do sol; >0 = pedra com brilho próprio).
+@export_range(0.0, 2.0, 0.01) var belt_emission_strength: float = 0.0
+## Rugosidade das pedras (0 = espelhado, 1 = fosco).
+@export_range(0.0, 1.0, 0.01) var belt_roughness: float = 0.9
 ## Profundidade do cinturão (u). O cinturão inteiro leva esse tempo para passar.
-@export var belt_depth: float = 800.0
+@export_range(200.0, 2000.0, 50.0, "suffix:u") var belt_depth: float = 800.0
 
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
@@ -219,6 +227,10 @@ func _criar_cinturao() -> void:
 	_belt.fade_near = belt_fade_near
 	_belt.fade_band = belt_fade_band
 	_belt.fade_color = belt_fade_color
+	_belt.tumble_strength = belt_tumble_strength
+	_belt.rim_strength = belt_rim_strength
+	_belt.emission_strength = belt_emission_strength
+	_belt.roughness = belt_roughness
 	_belt.scroll_speed = approach_speed
 	# Começa atrás do horizonte: a face da frente fica além do far plane e entra em cena.
 	var frente := -(maxf(spawn_distance, 100.0) + 100.0)
