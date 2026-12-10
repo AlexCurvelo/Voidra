@@ -24,8 +24,16 @@ static var _asteroid_material: ShaderMaterial = null
 @export_group("Spawn de Asteroides")
 ## Quantidade de asteroides ativos ao mesmo tempo.
 @export var spawn_count: int = 10
+## Quantidade de pontos de surgimento (ex.: 3 = esquerda, centro, direita).
+@export var spawn_points: int = 3
 ## Distância inicial de spawn à frente da câmera.
 @export var spawn_distance: float = 600.0
+## Dispersão horizontal entre os pontos de surgimento.
+@export var spawn_spread_x: float = 150.0
+## Dispersão vertical dos pontos de surgimento.
+@export var spawn_spread_y: float = 60.0
+## Dispersão na profundidade (Z) dos pontos de surgimento.
+@export var spawn_spread_z: float = 40.0
 ## Tamanho mínimo do asteroide.
 @export var asteroid_size_min: float = 5.0
 ## Tamanho máximo do asteroide.
@@ -103,13 +111,21 @@ func _spawn_asteroids() -> void:
 		shape.shape = SphereShape3D.new()
 		(shape.shape as SphereShape3D).radius = s * 0.55
 		obs.add_child(shape)
-		# Posiciona à frente da câmera (+Z é a frente do jogo, câmera olha para -Z).
-		# basis.z aponta para trás da câmera; usamos -basis.z para ir na direção de visão.
+		# Calcula os pontos de surgimento à frente da câmera (ex.: 3 pontos: esquerda, centro, direita).
 		var forward := -_camera.global_transform.basis.z
-		var pos := _camera.global_position + forward * spawn_distance
-		pos.x += _rng.randf_range(-40.0, 40.0)
-		pos.y += _rng.randf_range(-25.0, 25.0)
-		pos.z += _rng.randf_range(-15.0, 15.0)
+		var right := _camera.global_transform.basis.x
+		var up := _camera.global_transform.basis.y
+		var center := _camera.global_position + forward * spawn_distance
+		# Escolhe um dos pontos de surgimento aleatoriamente.
+		var point_idx := _rng.randi_range(0, maxf(spawn_points - 1, 0))
+		# Distribui os pontos horizontalmente em torno do centro.
+		var point_offset := right * ((float(point_idx) - float(spawn_points - 1) * 0.5) * spawn_spread_x)
+		var spawn_point := center + point_offset
+		# Pequeno desvio aleatório ao redor do ponto escolhido.
+		var offset := right * _rng.randf_range(-spawn_spread_x * 0.25, spawn_spread_x * 0.25) \
+			+ up * _rng.randf_range(-spawn_spread_y, spawn_spread_y) \
+			+ forward * _rng.randf_range(-spawn_spread_z, spawn_spread_z)
+		var pos := spawn_point + offset
 		obs.position = pos
 		# Velocidade em direção à câmera (-Z).
 		var dir := (_camera.global_position - pos).normalized()
