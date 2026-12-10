@@ -247,8 +247,8 @@ func _criar_cinturao() -> void:
 	_belt.emission_strength = belt_emission_strength
 	_belt.roughness = belt_roughness
 	_belt.scroll_speed = approach_speed
-	# Começa atrás do horizonte: a face da frente fica além do far plane e entra em cena.
-	var frente := -(maxf(spawn_distance, 100.0) + 100.0)
+	# Começa bem longe (céu limpo): surge como uma linha no horizonte e vai crescendo.
+	var frente := -(maxf(spawn_distance, 100.0) + 900.0)
 	_belt.z_near = frente
 	# Profundidade 0 = infinito: campo sem fim (a reciclagem mantém cheio).
 	# Usa uma faixa inicial do tamanho da visão; a reciclagem garante que nunca acaba.

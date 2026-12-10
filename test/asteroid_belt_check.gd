@@ -48,9 +48,9 @@ func _initialize() -> void:
 	var ok_tempo: bool = absf(root.approach_speed - root.spawn_distance / root.approach_time_s) < 0.01
 	var ok_mesma_vel: bool = absf(vel_cinturao - root.approach_speed) < 0.01
 
-	# Simula 70 s: depois de entrar no cinturão o campo continua cheio.
+	# Simula 120 s: céu limpo no início, depois entra no cinturão e o campo continua cheio.
 	layer.scroll_speed = vel_cinturao
-	for k in range(700):
+	for k in range(1200):
 		layer._process(0.1)
 	var cheias := 0
 	var boca: float = layer.recycle_target_z
@@ -65,7 +65,7 @@ func _initialize() -> void:
 		" pedras_dentro_da_faixa=", dentro,
 		" forma_de_faixa=", ok_faixa, " 1_5x_grade_largura=", ok_1_5x_largura,
 		" cruza_tela=", cruza_tela, " comeca_no_horizonte=", ok_horizonte,
-		" apos_70s_cheio=", ok_infinito, " pedras_no_campo=", cheias, "/", layer.instance_count,
+		" apos_120s_cheio=", ok_infinito, " pedras_no_campo=", cheias, "/", layer.instance_count,
 		" velocidade_por_tempo=", ok_tempo, " cinturao_na_mesma_vel=", ok_mesma_vel,
 		" tempo_s=", root.approach_time_s, " velocidade=", snappedf(root.approach_speed, 0.01))
 	quit()
