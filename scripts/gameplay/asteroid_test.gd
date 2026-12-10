@@ -54,6 +54,14 @@ static var _asteroid_shader_material: ShaderMaterial = null
 ## Tint de perigo do shader (0 = none, 1 = full) (apenas se use_shader = true).
 @export var shader_danger_tint: float = 0.0
 
+@export_group("Deformidade Randômica (por instância)")
+## Escala mínima de deformidade por eixo (1.0 = sem deformidade).
+@export var deform_min: float = 0.90
+## Escala máxima de deformidade por eixo (1.0 = sem deformidade).
+@export var deform_max: float = 1.10
+## Se true, aplica deformidade randômica em cada instância (evita peças gêmeas).
+@export var enable_deform: bool = true
+
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
 @export var light_energy: float = 3.0
@@ -114,6 +122,40 @@ func _aplicar_parametros_shader() -> void:
 	_asteroid_shader_material.set_shader_parameter("danger_tint", shader_danger_tint)
 
 
+func _deform_mesh(mesh: Mesh) -> Mesh:
+	## Aplica deformidade randômica por vértice para evitar peças gêmeas.
+	## Cada vértice recebe uma escala aleatória por eixo entre deform_min e deform_max.
+	## Os limites evitam desconfigurar o asset (não vira uma esfera perfeita nem colapsa).
+	if not enable_deform:
+		return mesh
+	var out := ArrayMesh.new()
+	for si in range(mesh.get_surface_count()):
+		var arrays := mesh.surface_get_arrays(si)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var new_verts := PackedVector3Array()
+		new_verts.resize(verts.size())
+		for i in range(verts.size()):
+			var v := verts[i]
+			var sx := _rng.randf_range(deform_min, deform_max)
+			var sy := _rng.randf_range(deform_min, deform_max)
+			var sz := _rng.randf_range(deform_min, deform_max)
+			new_verts[i] = Vector3(v.x * sx, v.y * sy, v.z * sz)
+		arrays[Mesh.ARRAY_VERTEX] = new_verts
+		# Recalcula normais para manter iluminação correta após deformidade.
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		if normals != null and normals.size() == verts.size():
+			var nn := PackedVector3Array()
+			nn.resize(normals.size())
+			for i in range(normals.size()):
+				nn[i] = normals[i].normalized()
+			arrays[Mesh.ARRAY_NORMAL] = nn
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(si), arrays)
+		var mat := mesh.surface_get_material(si)
+		if mat != null:
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+	return out
+
+
 func _spawn_asteroids() -> void:
 	while _asteroids.size() < spawn_count:
 		var obs := Obstacle.new()
@@ -126,6 +168,9 @@ func _spawn_asteroids() -> void:
 		if mesh == null:
 			push_warning("AsteroidTest: não foi possível carregar asteroid_base.glb")
 			continue
+		# Aplica deformidade randômica por instância (evita peças gêmeas).
+		if enable_deform:
+			mesh = _deform_mesh(mesh)
 		obs.mesh = mesh
 		# Aplica material: nativo do GLB ou shader espacial (opção).
 		if use_shader and _asteroid_shader_material:
@@ -279,6 +324,9 @@ func _destroy_asteroid(obs: Obstacle) -> void:
 		var fmesh := AsteroidModel.build(0, fsize)
 		if fmesh != null:
 			frag.mesh = fmesh
+			# Aplica deformidade randômica nos fragmentos também.
+			if enable_deform:
+				frag.mesh = _deform_mesh(fmesh)
 			if use_shader and _asteroid_shader_material:
 				frag.material_override = _asteroid_shader_material.duplicate()
 		frag.scale = Vector3.ONE
