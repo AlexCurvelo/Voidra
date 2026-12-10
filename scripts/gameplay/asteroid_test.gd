@@ -1,27 +1,53 @@
 extends Node3D
 class_name AsteroidTest
-## Cena de teste isolada para asteroides.
-## Spawna asteroides procedurais à frente da câmera e os aproxima,
-## permitindo validar visual, escala, shader e rotação sem rodar o jogo inteiro.
-## Depois de aprovado, o conteúdo é copiado para o fluxo principal (WorldFlowSystem).
+## Cena de teste isolada de asteroides.
+## Spawna asteroides procedurais à frente da câmera, com iluminação adequada,
+## feedback de câmera (balanço) e destruição/fragmentação ao contato.
+## Todos os parâmetros estão como @export neste script (único ponto de ajuste).
+## Premissa: frente do jogo é +Z; câmera olha para -Z; asteroides vêm em direção à câmera.
 
-@export_group("Teste de Asteroides")
+@export_group("Câmera")
+## Distância de follow da câmera em relação ao ponto focal.
+@export var follow_distance: float = 15.0
+## FOV da câmera.
+@export var fov: float = 75.0
+## Intensidade do balanço/feedback de câmera (0 = sem movimento).
+@export var camera_shake_intensity: float = 0.6
+## Velocidade do balanço da câmera.
+@export var camera_shake_speed: float = 6.0
+
+@export_group("Spawn de Asteroides")
 ## Quantidade de asteroides ativos ao mesmo tempo.
-@export var spawn_count: int = 8
+@export var spawn_count: int = 10
 ## Distância inicial de spawn à frente da câmera.
-@export var spawn_distance: float = 90.0
-## Tamanho mínimo do asteroide (unidades).
-@export var asteroid_size_min: float = 4.0
-## Tamanho máximo do asteroide (unidades).
-@export var asteroid_size_max: float = 16.0
+@export var spawn_distance: float = 100.0
+## Tamanho mínimo do asteroide.
+@export var asteroid_size_min: float = 5.0
+## Tamanho máximo do asteroide.
+@export var asteroid_size_max: float = 20.0
 ## Velocidade de aproximação em direção à câmera.
-@export var approach_speed: float = 18.0
-## Se true, re-spawna automaticamente ao sumir.
+@export var approach_speed: float = 20.0
+## Se true, re-spawna automaticamente ao ser destruído.
 @export var auto_respawn: bool = true
+
+@export_group("Iluminação")
+## Energia da luz direcional (sol).
+@export var light_energy: float = 3.0
+## Energia da luz ambiente.
+@export var ambient_energy: float = 0.6
+
+@export_group("Destruição")
+## Quantidade de fragmentos ao destruir um asteroide.
+@export var fragment_count: int = 4
+## Se true, fragmenta ao colidir com a câmera.
+@export var destroy_on_camera_contact: bool = true
+## Distância mínima para considerar contato com a câmera.
+@export var contact_distance: float = 3.0
 
 var _camera: Camera3D = null
 var _asteroids: Array[Obstacle] = []
 var _rng: RandomNumberGenerator = null
+var _shake_timer: float = 0.0
 
 func _ready() -> void:
 	_camera = get_node_or_null("Camera3D")
@@ -30,17 +56,26 @@ func _ready() -> void:
 		return
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 42
+	# Aplica iluminação exportada.
+	var dir_light = get_node_or_null("DirectionalLight")
+	if dir_light:
+		dir_light.light_energy = light_energy
+	var env = get_node_or_null("WorldEnvironment")
+	if env and env.environment:
+		env.environment.ambient_light_color = Color(0.5, 0.5, 0.6, 1)
+		env.environment.background_color = Color(0.02, 0.02, 0.04, 1)
 	_spawn_asteroids()
+
 
 
 func _spawn_asteroids() -> void:
 	while _asteroids.size() < spawn_count:
 		var obs := Obstacle.new()
 		obs.name = "Asteroid_%d" % _asteroids.size()
-		# Tamanho aleatório (esfera aproximada).
+		# Tamanho aleatório.
 		var s := _rng.randf_range(asteroid_size_min, asteroid_size_max)
 		var size := Vector3(s, s, s)
-		# Mesh procedural a partir do GLB base (asteroid_base.glb).
+		# Mesh procedural a partir do GLB base.
 		var mesh := AsteroidModel.build(0, size)
 		if mesh == null:
 			push_warning("AsteroidTest: não foi possível carregar asteroid_base.glb")
@@ -50,14 +85,19 @@ func _spawn_asteroids() -> void:
 		obs.radius = s * 0.55
 		obs.mass = s * s * s * 0.4
 		obs.lethal = true
-		# Posiciona à frente da câmera com desvio aleatório.
+		# CollisionShape para colisão física.
+		var shape := CollisionShape3D.new()
+		shape.shape = SphereShape3D.new()
+		(shape.shape as SphereShape3D).radius = s * 0.55
+		obs.add_child(shape)
+		# Posiciona à frente da câmera (+Z é a frente do jogo, câmera olha para -Z).
 		var forward := _camera.global_transform.basis.z
 		var pos := _camera.global_position + forward * spawn_distance
 		pos.x += _rng.randf_range(-40.0, 40.0)
 		pos.y += _rng.randf_range(-25.0, 25.0)
 		pos.z += _rng.randf_range(-15.0, 15.0)
 		obs.position = pos
-		# Velocidade em direção à câmera.
+		# Velocidade em direção à câmera (-Z).
 		var dir := (_camera.global_position - pos).normalized()
 		obs.velocity = dir * approach_speed
 		obs.rebuild_tumble()
@@ -69,6 +109,14 @@ func _spawn_asteroids() -> void:
 func _process(delta: float) -> void:
 	if _camera == null:
 		return
+	# Feedback de câmera: leve balanço para não ficar estática.
+	_shake_timer += delta
+	var shake_offset := Vector3(
+		sin(_shake_timer * camera_shake_speed) * 0.15 * camera_shake_intensity,
+		cos(_shake_timer * camera_shake_speed * 0.7) * 0.12 * camera_shake_intensity,
+		0.0)
+	_camera.position = Vector3(0, 0, follow_distance) + shake_offset
+
 	var i: int = 0
 	while i < _asteroids.size():
 		var obs: Obstacle = _asteroids[i]
@@ -79,14 +127,54 @@ func _process(delta: float) -> void:
 		obs.position += obs.velocity * delta
 		if obs.tumble:
 			obs.tumble.apply_to(obs, delta)
-		# Remove quando passa da câmera.
-		if obs.global_position.distance_to(_camera.global_position) < 2.5:
-			obs.queue_free()
+		# Contato com a câmera → destrói e fragmenta.
+		if destroy_on_camera_contact \
+				and obs.global_position.distance_to(_camera.global_position) < contact_distance:
+			_destroy_asteroid(obs)
 			_asteroids.remove_at(i)
 			if auto_respawn:
 				_spawn_asteroids()
 			continue
 		i += 1
-	# Garante que nunca fique abaixo do mínimo.
 	if _asteroids.size() < spawn_count:
 		_spawn_asteroids()
+
+
+func _destroy_asteroid(obs: Obstacle) -> void:
+	if not is_instance_valid(obs) or not obs.is_inside_tree():
+		return
+	# Fragmenta em pedaços menores que se afastam.
+	var pos := obs.global_position
+	var vel_dir := obs.velocity.normalized()
+	for i in range(fragment_count):
+		var frag := Obstacle.new()
+		var fs := _rng.randf_range(1.0, 3.0)
+		var fsize := Vector3(fs, fs, fs)
+		var fmesh := AsteroidModel.build(0, fsize)
+		if fmesh != null:
+			frag.mesh = fmesh
+		frag.scale = Vector3.ONE
+		frag.radius = fs * 0.55
+		frag.mass = fs * fs * fs * 0.2
+		# Fragmentos voam para fora.
+		var spread := (Vector3(
+			_rng.randf_range(-1.0, 1.0),
+			_rng.randf_range(-1.0, 1.0),
+			_rng.randf_range(-1.0, 1.0))).normalized()
+		var fvel := (vel_dir * 0.5 + spread * 1.5) * approach_speed
+		frag.global_position = pos
+		frag.velocity = fvel
+		frag.rebuild_tumble()
+		frag.add_to_group("obstacle")
+		add_child(frag)
+		# Remove o fragmento após 2 segundos (timer próprio do fragmento).
+		var t := Timer.new()
+		t.one_shot = true
+		t.wait_time = 2.0
+		frag.add_child(t)
+		t.timeout.connect(frag.queue_free)
+		t.start()
+	obs.queue_free()
+	VoidraLog.info("ASTEROID_TEST", "asteroid_destroyed", {
+		"id": obs.get_instance_id(), "position": pos, "fragments": fragment_count
+	})

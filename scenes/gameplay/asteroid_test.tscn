@@ -1,22 +1,40 @@
-[gd_scene format=3 uid="uid://asteroid_test_root_uid"]
+[gd_scene format=3]
 
-[ext_resource type="Script" uid="uid://asteroid_test_script_uid" path="res://scripts/gameplay/asteroid_test.gd" id=1]
+[ext_resource type="Script" path="res://scripts/gameplay/asteroid_test.gd" id=1]
 
-[node name="Root" type="Node3D" uid="uid://asteroid_test_root_uid"]
+[sub_resource type="Environment" id="Environment_1"]
+ambient_light_color = Color(0.5, 0.5, 0.6, 1)
+ambient_light_source = 1
+background_mode = 1
+bg_color = Color(0.02, 0.02, 0.04, 1)
+
+[node name="Root" type="Node3D"]
 script = ExtResource("1")
+follow_distance = 15.0
+fov = 75.0
+camera_shake_intensity = 0.6
+camera_shake_speed = 6.0
 spawn_count = 10
 spawn_distance = 100.0
 asteroid_size_min = 5.0
 asteroid_size_max = 20.0
 approach_speed = 20.0
 auto_respawn = true
+light_energy = 3.0
+ambient_energy = 0.6
+fragment_count = 4
+destroy_on_camera_contact = true
+contact_distance = 3.0
 
-[node name="Camera3D" type="Camera3D" parent="." uid="uid://asteroid_test_cam_uid"]
+[node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 15)
 fov = 75.0
 near = 0.1
 far = 2000.0
 
-[node name="DirectionalLight" type="DirectionalLight3D" parent="." uid="uid://asteroid_test_light_uid"]
+[node name="DirectionalLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.683013, -0.7, 0.176777, 0.176777, 0.141421, -0.974366, 0.707107, 0.707107, 0.141421, 0, 0, 0)
 light_energy = 3.0
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
