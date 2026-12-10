@@ -1,15 +1,16 @@
 extends Node3D
 class_name AsteroidTest
 ## Cena de teste isolada de asteroides.
-## Spawna asteroides procedurais à frente da câmera, com iluminação adequada,
-## feedback de câmera (balanço) e destruição/fragmentação ao contato.
-## Todos os parâmetros estão como @export neste script (único ponto de ajuste).
+## Spawna asteroides procedurais à frente da câmera, com material nativo do GLB
+## (texturas BaseColor/MetallicRoughness/Normal) ou shader espacial como opção.
+## Feedback de câmera (balanço), colisão entre asteroides e destruição/fragmentação.
+## Regra: massa × velocidade = energia de impacto → afeta dano e resistência.
 ## Premissa: frente do jogo é +Z; câmera olha para -Z; asteroides vêm em direção à câmera.
 
-## Shader espacial dos asteroides (shaders/asteroid.gdshader).
+## Shader espacial dos asteroides (shaders/asteroid.gdshader) — usado apenas se use_shader = true.
 const ASTEROID_SHADER_PATH = "res://shaders/asteroid.gdshader"
 static var _asteroid_shader: Shader = null
-static var _asteroid_material: ShaderMaterial = null
+static var _asteroid_shader_material: ShaderMaterial = null
 
 @export_group("Câmera")
 ## Distância de follow da câmera em relação ao ponto focal.
@@ -43,6 +44,16 @@ static var _asteroid_material: ShaderMaterial = null
 ## Se true, re-spawna automaticamente ao ser destruído.
 @export var auto_respawn: bool = true
 
+@export_group("Material")
+## Se true, aplica o shader espacial. Se false, usa o material nativo do GLB (texturas do asset).
+@export var use_shader: bool = false
+## Cor base do shader (apenas se use_shader = true).
+@export var shader_base_color: Color = Color(0.45, 0.42, 0.40, 1.0)
+## Força da emissão do shader (apenas se use_shader = true).
+@export var shader_emission_strength: float = 0.15
+## Tint de perigo do shader (0 = none, 1 = full) (apenas se use_shader = true).
+@export var shader_danger_tint: float = 0.0
+
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
 @export var light_energy: float = 3.0
@@ -57,6 +68,14 @@ static var _asteroid_material: ShaderMaterial = null
 ## Distância mínima para considerar contato com a câmera.
 @export var contact_distance: float = 3.0
 
+@export_group("Impacto (Massa × Velocidade)")
+## Energia mínima de impacto para causar dano no asteroide.
+@export var impact_damage_threshold: float = 50.0
+## Multiplicador da rigidez na resistência ao dano.
+@export var impact_rigidity_factor: float = 1.0
+## Multiplicador da fragilidade na resistência ao dano.
+@export var impact_fragility_factor: float = 1.0
+
 var _camera: Camera3D = null
 var _asteroids: Array[Obstacle] = []
 var _rng: RandomNumberGenerator = null
@@ -69,11 +88,13 @@ func _ready() -> void:
 		return
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 42
-	# Carrega o shader espacial dos asteroides.
-	_asteroid_shader = load(ASTEROID_SHADER_PATH) as Shader
-	if _asteroid_shader:
-		_asteroid_material = ShaderMaterial.new()
-		_asteroid_material.shader = _asteroid_shader
+	# Carrega o shader espacial apenas se use_shader for true.
+	if use_shader:
+		_asteroid_shader = load(ASTEROID_SHADER_PATH) as Shader
+		if _asteroid_shader:
+			_asteroid_shader_material = ShaderMaterial.new()
+			_asteroid_shader_material.shader = _asteroid_shader
+			_aplicar_parametros_shader()
 	# Aplica iluminação exportada.
 	var dir_light = get_node_or_null("DirectionalLight")
 	if dir_light:
@@ -85,6 +106,13 @@ func _ready() -> void:
 	_spawn_asteroids()
 
 
+func _aplicar_parametros_shader() -> void:
+	if not _asteroid_shader_material:
+		return
+	_asteroid_shader_material.set_shader_parameter("base_color", shader_base_color)
+	_asteroid_shader_material.set_shader_parameter("emission_strength", shader_emission_strength)
+	_asteroid_shader_material.set_shader_parameter("danger_tint", shader_danger_tint)
+
 
 func _spawn_asteroids() -> void:
 	while _asteroids.size() < spawn_count:
@@ -93,15 +121,16 @@ func _spawn_asteroids() -> void:
 		# Tamanho aleatório.
 		var s := _rng.randf_range(asteroid_size_min, asteroid_size_max)
 		var size := Vector3(s, s, s)
-		# Mesh procedural a partir do GLB base.
+		# Mesh procedural a partir do GLB base (com materiais/texturas do asset).
 		var mesh := AsteroidModel.build(0, size)
 		if mesh == null:
 			push_warning("AsteroidTest: não foi possível carregar asteroid_base.glb")
 			continue
 		obs.mesh = mesh
-		# Aplica o shader espacial dos asteroides.
-		if _asteroid_material:
-			obs.material_override = _asteroid_material.duplicate()
+		# Aplica material: nativo do GLB ou shader espacial (opção).
+		if use_shader and _asteroid_shader_material:
+			obs.material_override = _asteroid_shader_material.duplicate()
+		# Se use_shader = false, o material nativo do GLB fica visível (texturas do asset).
 		obs.scale = Vector3.ONE
 		obs.radius = s * 0.55
 		obs.mass = s * s * s * 0.4
@@ -181,12 +210,44 @@ func _process(delta: float) -> void:
 		_spawn_asteroids()
 
 
+func _calcular_energia_impacto(a: Obstacle, b: Obstacle) -> float:
+	## Energia cinética da colisão: 0.5 × massa × velocidade_relativa²
+	var rel_vel := a.velocity - b.velocity
+	var energia := 0.5 * a.mass * rel_vel.length_squared()
+	return energia
+
+
+func _resistencia_asteroide(obs: Obstacle) -> float:
+	## Resistência baseada em rigidez e fragilidade do BodyProperties.
+	var rigidez := obs.body.rigidity if obs.body else 1.0
+	var fragilidade := obs.body.fragility if obs.body else 1.0e9
+	## Rigidez alta = mais difícil de quebrar; fragilidade baixa = mais difícil de estilhaçar.
+	var resistencia := rigidez * impact_rigidity_factor
+	resistencia /= maxf(fragilidade * impact_fragility_factor, 0.001)
+	return maxf(resistencia, 0.001)
+
+
 func _apply_asteroid_collision(a: Obstacle, b: Obstacle) -> void:
 	if not is_instance_valid(a) or not is_instance_valid(b):
 		return
 	if not a.is_inside_tree() or not b.is_inside_tree():
 		return
-	# Troca de velocidade (colisão elástica simples, igual massa reduzida).
+	# Calcula energia de impacto (massa × velocidade).
+	var energia := _calcular_energia_impacto(a, b)
+	var resistencia_a := _resistencia_asteroide(a)
+	var resistencia_b := _resistencia_asteroide(b)
+	var dano_a := energia / maxf(resistencia_a, 0.001)
+	var dano_b := energia / maxf(resistencia_b, 0.001)
+	# Só causa dano se a energia exceder o threshold.
+	if dano_a >= impact_damage_threshold:
+		var destroyed_a := a.apply_damage(false)
+		if destroyed_a:
+			_destroy_asteroid(a)
+	if dano_b >= impact_damage_threshold:
+		var destroyed_b := b.apply_damage(false)
+		if destroyed_b:
+			_destroy_asteroid(b)
+	# Troca de velocidade (colisão elástica simples).
 	var va := a.velocity
 	var vb := b.velocity
 	a.velocity = vb
@@ -197,16 +258,12 @@ func _apply_asteroid_collision(a: Obstacle, b: Obstacle) -> void:
 		dir = Vector3(1.0, 0.0, 0.0)
 	a.position += dir * 0.5
 	b.position -= dir * 0.5
-	# Dano na colisão: danifica ambos; se atingir o limite, fragmenta.
-	var destroyed_a := a.apply_damage(false)
-	var destroyed_b := b.apply_damage(false)
-	if destroyed_a:
-		_destroy_asteroid(a)
-	if destroyed_b:
-		_destroy_asteroid(b)
 	VoidraLog.info("ASTEROID_TEST", "asteroid_collision", {
 		"id_a": a.get_instance_id(), "id_b": b.get_instance_id(),
-		"distance": snappedf(a.global_position.distance_to(b.global_position), 0.01)
+		"energia": snappedf(energia, 0.01),
+		"dano_a": snappedf(dano_a, 0.01),
+		"dano_b": snappedf(dano_b, 0.01),
+		"threshold": snappedf(impact_damage_threshold, 0.01)
 	})
 
 func _destroy_asteroid(obs: Obstacle) -> void:
@@ -222,8 +279,8 @@ func _destroy_asteroid(obs: Obstacle) -> void:
 		var fmesh := AsteroidModel.build(0, fsize)
 		if fmesh != null:
 			frag.mesh = fmesh
-			if _asteroid_material:
-				frag.material_override = _asteroid_material.duplicate()
+			if use_shader and _asteroid_shader_material:
+				frag.material_override = _asteroid_shader_material.duplicate()
 		frag.scale = Vector3.ONE
 		frag.radius = fs * 0.55
 		frag.mass = fs * fs * fs * 0.2
