@@ -97,12 +97,12 @@ var approach_speed: float = 20.0
 @export var belt_enabled: bool = true
 ## Quantidade de pedras decorativas do cinturão.
 @export_range(0, 6000, 50) var belt_instance_count: int = 3000
-## Largura da faixa, de cada lado (u) — cruza o horizonte inteiro.
-@export_range(1000.0, 8000.0, 100.0, "suffix:u") var belt_half_width: float = 4800.0
+## Largura da faixa, de cada lado (u) — 1,2× a grade (1037 = 864×1,2).
+@export_range(500.0, 8000.0, 10.0, "suffix:u") var belt_half_width: float = 1037.0
 ## Espessura no horizonte (longe) — começa minúsculo (quase uma linha).
 @export_range(2.0, 900.0, 2.0, "suffix:u") var belt_half_height_far: float = 18.0
-## Espessura perto da nave — abre além da grade de movimento (864 = 1,5× a grade).
-@export_range(40.0, 2000.0, 10.0, "suffix:u") var belt_half_height_near: float = 1100.0
+## Espessura perto da nave — abre para 1,2× a grade (691 = 576×1,2).
+@export_range(40.0, 2000.0, 10.0, "suffix:u") var belt_half_height_near: float = 691.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var belt_center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).

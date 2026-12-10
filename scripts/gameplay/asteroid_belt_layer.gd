@@ -29,12 +29,12 @@ const GRID_HALF_WIDTH := 864.0
 const GRID_HALF_HEIGHT := 576.0
 
 @export_group("Formato da Faixa")
-## Largura da faixa, de cada lado (u) — cruza o horizonte inteiro.
-@export_range(1000.0, 8000.0, 100.0, "suffix:u") var half_width: float = 4800.0
+## Largura da faixa, de cada lado (u) — 1,2× a grade (1037 = 864×1,2).
+@export_range(500.0, 8000.0, 10.0, "suffix:u") var half_width: float = 1037.0
 ## Espessura no horizonte (longe), para cima e para baixo (u) — começa minúsculo.
 @export_range(2.0, 900.0, 2.0, "suffix:u") var half_height_far: float = 18.0
-## Espessura perto da nave (u) — cresce para tomar a grade (864 = 1,5× a grade).
-@export_range(40.0, 1400.0, 10.0, "suffix:u") var half_height_near: float = 864.0
+## Espessura perto da nave (u) — cresce para tomar a grade (691 = 576×1,2).
+@export_range(40.0, 2000.0, 10.0, "suffix:u") var half_height_near: float = 691.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).

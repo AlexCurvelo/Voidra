@@ -43,14 +43,13 @@ func _initialize() -> void:
 	var largura: float = layer.half_width * 2.0
 	var altura_longe: float = layer.half_height_far * 2.0
 	var altura_perto: float = layer.half_height_near * 2.0
-	# Linha no horizonte (fina) e abre perto para tomar a grade.
+	# Linha no horizonte (fina) e abre perto para tomar 1,2x a grade.
 	var ok_linha_longe: bool = layer.half_height_far <= 160.0
-	var ok_toma_grade: bool = layer.half_height_near >= 864.0 and largura >= 1728.0 * 1.5
+	var ok_toma_grade: bool = layer.half_height_near >= 576.0 * 1.2 - 1.0 and largura >= 1728.0 * 1.2 - 1.0
 	# Densidade: mais pedras no lado perto do que no lado longe.
 	var ok_densidade: bool = perto > longe
-	# Cruza o horizonte inteiro.
-	var meia_tela: float = 1.364 * root.spawn_distance
-	var cruza_tela: bool = layer.half_width > meia_tela
+	# Cobre bem a visão (>= 1,2x a grade de largura).
+	var cruza_tela: bool = largura >= 1728.0 * 1.2 - 1.0
 
 	var ok_horizonte: bool = layer.z_near <= -root.spawn_distance
 	var ok_tempo: bool = absf(root.approach_speed - (root.spawn_distance + root.spawn_start_extra) / root.approach_time_s) < 0.01
