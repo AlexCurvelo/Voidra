@@ -132,9 +132,31 @@ func _fator_profundidade(z_local: float) -> float:
 	return clampf(1.0 - (depth - inicio) / (fim - inicio), 0.0, 1.0)
 
 
+func _camada_fator(z_local: float) -> float:
+	## 5 camadas na profundidade do cinturão (simétricas):
+	## inicial 30% | intermediária frente 60% | central 100% | intermediária trás 60% | final 30%.
+	var vao := z_near - z_far
+	if vao <= 0.001:
+		return 1.0
+	var t := clampf((z_local - z_far) / vao, 0.0, 1.0)
+	# t=0 = fundo (final) ... t=1 = frente (inicial)
+	if t >= 0.8:
+		return 0.30 # 1 inicial (frente)
+	elif t >= 0.6:
+		return 0.60 # 2 intermediária frente
+	elif t >= 0.4:
+		return 1.00 # 3 central
+	elif t >= 0.2:
+		return 0.60 # 4 intermediária trás
+	else:
+		return 0.30 # 5 final (fundo)
+
+
 func _altura_em(z_local: float) -> float:
 	## Espessura base: fina no horizonte, abre até tomar a grade perto da nave.
-	return lerpf(half_height_far, half_height_near, _fator_profundidade(z_local))
+	var base := lerpf(half_height_far, half_height_near, _fator_profundidade(z_local))
+	# 5 camadas: bordas com 30% da espessura, intermediárias 60%, centro 100%.
+	return base * _camada_fator(z_local)
 
 
 func _espessura_em(x: float, z: float) -> float:
@@ -153,8 +175,13 @@ func _espessura_em(x: float, z: float) -> float:
 
 func _sortear_z() -> float:
 	## Z com viés: mais pedras perto da nave, menos no horizonte (linha rala ao longe).
+	# Respeita as 5 camadas (30/60/100/60/30 de densidade).
+	for _i in range(8):
+		var u := pow(_rng.randf(), 1.0 / maxf(density_near_bias, 0.01))
+		var z := lerpf(z_far, z_near, u)
+		if _rng.randf() <= _camada_fator(z):
+			return z
 	var u := pow(_rng.randf(), 1.0 / maxf(density_near_bias, 0.01))
-	# u=0 -> longe (z_far), u=1 -> perto (z_near)
 	return lerpf(z_far, z_near, u)
 
 
