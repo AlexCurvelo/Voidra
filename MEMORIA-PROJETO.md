@@ -86,3 +86,5 @@
 - 2026-12-02: Godot reescreve `project.godot` ao fechar (removeu `emulate_mouse_from_touch`) — reconferir diffs após playtest.
 - 2026-12-05/08: Edição por ferramenta de arquivo pode não chegar ao disco (arquivo ficou com `npx` e data antiga) — conferir com `stat`/`cat`/parse antes de dizer que está aplicado.
 - 2026-12-08: Terminal exige permissão do usuário (regra do projeto); verificações de MCP anteriores a esta data foram só por leitura de arquivos.
+- 2026-12-10: Cena de teste de asteroides agora tem Nível de Impacto (NI) 1–12 (`ni_base=25`, interpolação de escudo/dano) e aplica a faixa letal do jogo principal: `lethal_radius=220`, `lethal_rear_margin=6`, `lethal_hysteresis=8`, aproximação mínima 1,0 u/s, cooldown 0,6 s por id, dano +10 no meter. Validado por `test/asteroid_lethal_check.gd`.
+- 2026-12-10: Corrigidos na cena de teste: despawn atrás da câmera (`z > camera.z + 50`), reciclagem do pool sem `queue_free`, movimento mesmo hibernado (senão nunca acorda), `nil`→`null` e `pop_back()` com tipo explícito (parse errors), e `spawn_distance` do `.tscn` estava 100 (agora 1750).
