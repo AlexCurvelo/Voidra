@@ -240,7 +240,7 @@ func _criar_material() -> ShaderMaterial:
 	mat.set_shader_parameter("lens_center_y", center_y)
 	mat.set_shader_parameter("lens_r_min", 90.0)
 	mat.set_shader_parameter("lens_r_full", 1123.0)
-	mat.set_shader_parameter("lens_d_ratio_far", 0.80)
+	mat.set_shader_parameter("lens_d_ratio_far", 0.86)
 	mat.set_shader_parameter("lens_d_ratio_near", 0.385)
 	mat.set_shader_parameter("lens_soft", 60.0)
 	mat.set_shader_parameter("enable_tumble", enable_tumble)

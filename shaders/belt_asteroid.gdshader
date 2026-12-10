@@ -103,7 +103,9 @@ void fragment() {
 	float vis = near_f * far_f;
 	// Máscara vesica piscis alongada: minúscula no horizonte, abre até a grade perto.
 	if (lens_enabled) {
-		float t = clamp(v_detail, 0.0, 1.0);
+		float inicio = max(fade_near + fade_band, 50.0);
+		float fim = max(fade_end - 100.0, inicio + 1.0);
+		float t = clamp(1.0 - (v_depth - inicio) / (fim - inicio), 0.0, 1.0);
 		float R = mix(lens_r_min, lens_r_full, smoothstep(0.0, 1.0, t));
 		float dr = mix(lens_d_ratio_far, lens_d_ratio_near, smoothstep(0.0, 1.0, t));
 		float d = dr * R;
