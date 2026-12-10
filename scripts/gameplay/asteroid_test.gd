@@ -118,9 +118,9 @@ var approach_speed: float = 20.0
 ## Tamanho máximo das pedras decorativas (u).
 @export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_max: float = 36.0
 ## Distância em que as pedras do cinturão começam a desaparecer perto da câmera.
-@export_range(0.0, 800.0, 10.0, "suffix:u") var belt_fade_near: float = 60.0
+@export_range(0.0, 1200.0, 10.0, "suffix:u") var belt_fade_near: float = 200.0
 ## Largura do desaparecimento suave do cinturão perto da câmera.
-@export_range(0.0, 800.0, 10.0, "suffix:u") var belt_fade_band: float = 150.0
+@export_range(0.0, 1200.0, 10.0, "suffix:u") var belt_fade_band: float = 500.0
 ## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
 @export_range(0.0, 3000.0, 10.0, "suffix:u") var belt_fade_far_band: float = 1400.0
 ## Distância para ficar "completo": longe = pontos, perto = asteroide com material.
