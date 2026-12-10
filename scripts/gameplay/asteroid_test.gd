@@ -41,10 +41,10 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export_range(5.0, 180.0, 1.0, "suffix:s") var approach_time_s: float = 45.0
 ## Distância mínima de spawn (piso para spawn escalonado).
 @export var spawn_distance_min: float = 1100.0
-## Metade da largura da faixa de surgimento (u) — ±864 = toda a grade (96 faixas × 18 u).
-@export var spawn_band_half_width: float = 864.0
-## Altura da faixa de surgimento (u) — 1152 = toda a grade (96 faixas × 12 u).
-@export var spawn_band_height: float = 1152.0
+## Metade da largura da faixa de surgimento (u) — além da grade (grade = ±864).
+@export var spawn_band_half_width: float = 1200.0
+## Altura da faixa de surgimento (u) — além da grade (grade = 1152).
+@export var spawn_band_height: float = 1600.0
 ## Altura central da faixa de surgimento (0 = linha do horizonte).
 @export var spawn_band_center_y: float = 0.0
 ## Dispersão na profundidade (Z) dos pontos de surgimento.
@@ -99,10 +99,10 @@ var approach_speed: float = 20.0
 @export_range(0, 6000, 50) var belt_instance_count: int = 3000
 ## Largura da faixa, de cada lado (u) — cruza o horizonte inteiro.
 @export_range(1000.0, 8000.0, 100.0, "suffix:u") var belt_half_width: float = 4800.0
-## Espessura no horizonte (longe) — linha fina e rala.
-@export_range(10.0, 900.0, 10.0, "suffix:u") var belt_half_height_far: float = 80.0
-## Espessura perto da nave — abre até tomar a grade toda (864 = 1,5× a grade).
-@export_range(40.0, 1400.0, 10.0, "suffix:u") var belt_half_height_near: float = 864.0
+## Espessura no horizonte (longe) — começa minúsculo (quase uma linha).
+@export_range(2.0, 900.0, 2.0, "suffix:u") var belt_half_height_far: float = 18.0
+## Espessura perto da nave — abre além da grade de movimento (864 = 1,5× a grade).
+@export_range(40.0, 2000.0, 10.0, "suffix:u") var belt_half_height_near: float = 1100.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var belt_center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).
