@@ -31,20 +31,30 @@ static var _asteroid_shader_material: ShaderMaterial = null
 @export var camera_shake_speed: float = 6.0
 
 @export_group("Spawn de Asteroides")
-## Quantidade de asteroides de perigo ativos ao mesmo tempo.
-@export var spawn_count: int = 4
+## Quantidade de asteroides de perigo no MIOLO (intenso).
+@export var spawn_count: int = 14
+## Quantidade de asteroides de perigo na ENTRADA/SAÍDA (calmo).
+@export_range(0, 20, 1) var danger_count_calm: int = 6
+## Multiplicador de velocidade no calmo (entrada/saída).
+@export_range(0.1, 3.0, 0.05) var danger_speed_mult_calm: float = 0.8
+## Multiplicador de velocidade no intenso (miolo).
+@export_range(0.1, 3.0, 0.05) var danger_speed_mult_intense: float = 1.2
+## Multiplicador de tamanho no calmo (entrada/saída).
+@export_range(0.2, 3.0, 0.05) var danger_size_mult_calm: float = 0.8
+## Multiplicador de tamanho no intenso (miolo).
+@export_range(0.2, 3.0, 0.05) var danger_size_mult_intense: float = 1.2
 ## Distância de referência do horizonte (onde o campo fica "na linha do horizonte").
 @export_range(600.0, 1750.0, 10.0, "suffix:u") var spawn_distance: float = 1750.0
 ## Quanto mais longe (além do horizonte) o campo começa — céu limpo antes da linha aparecer.
 @export_range(0.0, 6000.0, 50.0, "suffix:u") var spawn_start_extra: float = 3000.0
 ## Tempo (s) até o campo alcançar a nave. Arraste o slider.
-@export_range(5.0, 180.0, 1.0, "suffix:s") var approach_time_s: float = 45.0
+@export_range(5.0, 180.0, 1.0, "suffix:s") var approach_time_s: float = 10.0
 ## Distância mínima de spawn (piso para spawn escalonado).
 @export var spawn_distance_min: float = 1100.0
 ## Metade da largura da faixa de surgimento (u) — além da grade (grade = ±864).
 @export var spawn_band_half_width: float = 1200.0
 ## Altura da faixa de surgimento (u) — além da grade (grade = 1152).
-@export var spawn_band_height: float = 1600.0
+@export var spawn_band_height: float = 2400.0
 ## Altura central da faixa de surgimento (0 = linha do horizonte).
 @export var spawn_band_center_y: float = 0.0
 ## Dispersão na profundidade (Z) dos pontos de surgimento.
@@ -96,47 +106,47 @@ var approach_speed: float = 20.0
 ## Se true, cria o cinturão decorativo (1 draw call, sem colisão).
 @export var belt_enabled: bool = true
 ## Quantidade de pedras decorativas do cinturão.
-@export_range(0, 6000, 50) var belt_instance_count: int = 3000
+@export_range(0, 30000, 50) var belt_instance_count: int = 10000
 ## Largura da faixa, de cada lado (u) — 1,2× a grade (1037 = 864×1,2).
 @export_range(500.0, 8000.0, 10.0, "suffix:u") var belt_half_width: float = 1037.0
 ## Espessura no horizonte (longe) — começa minúsculo (quase uma linha).
-@export_range(2.0, 900.0, 2.0, "suffix:u") var belt_half_height_far: float = 18.0
-## Espessura perto da nave — abre para 1,2× a grade (691 = 576×1,2).
-@export_range(40.0, 2000.0, 10.0, "suffix:u") var belt_half_height_near: float = 691.0
+@export_range(2.0, 900.0, 2.0, "suffix:u") var belt_half_height_far: float = 30.0
+## Espessura perto da nave — abre para preencher bem a visão (acima/baixo).
+@export_range(40.0, 4000.0, 10.0, "suffix:u") var belt_half_height_near: float = 1000.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var belt_center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).
 @export_range(0.0, 1.0, 0.05) var belt_irregularity: float = 0.55
 ## Quanto os asteroides maiores ficam concentrados no centro da faixa.
-@export_range(0.0, 1.0, 0.05) var belt_big_center_bias: float = 0.75
+@export_range(0.0, 1.0, 0.05) var belt_big_center_bias: float = 0.0
 ## Densidade: maior = mais pedras perto da nave e mais ralo no horizonte.
 @export_range(0.2, 4.0, 0.1) var belt_density_near_bias: float = 1.8
 ## Velocidade com que as pedras sobem/descem (u/s) — dá vida à trajetória.
-@export_range(0.0, 30.0, 0.5, "suffix:u/s") var belt_drift_y_max: float = 6.0
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var belt_drift_y_max: float = 20.0
 ## Tamanho mínimo das pedras decorativas (u).
-@export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_min: float = 6.0
+@export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_min: float = 12.0
 ## Tamanho máximo das pedras decorativas (u).
-@export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_max: float = 36.0
+@export_range(1.0, 80.0, 1.0, "suffix:u") var belt_rock_size_max: float = 40.0
 ## Distância em que as pedras do cinturão começam a desaparecer perto da câmera.
-@export_range(0.0, 1200.0, 10.0, "suffix:u") var belt_fade_near: float = 200.0
+@export_range(0.0, 1200.0, 10.0, "suffix:u") var belt_fade_near: float = 40.0
 ## Largura do desaparecimento suave do cinturão perto da câmera.
-@export_range(0.0, 1200.0, 10.0, "suffix:u") var belt_fade_band: float = 500.0
+@export_range(0.0, 1200.0, 10.0, "suffix:u") var belt_fade_band: float = 100.0
 ## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
-@export_range(0.0, 3000.0, 10.0, "suffix:u") var belt_fade_far_band: float = 1400.0
+@export_range(0.0, 3000.0, 10.0, "suffix:u") var belt_fade_far_band: float = 500.0
 ## Distância para ficar "completo": longe = pontos, perto = asteroide com material.
-@export_range(100.0, 4000.0, 10.0, "suffix:u") var belt_detail_distance: float = 1100.0
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var belt_detail_distance: float = 2200.0
 ## Cor para a qual o cinturão se dissolve ao se aproximar (cor do fundo/fog).
 @export var belt_fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Força do giro das pedras (shader) — 0 = pedras paradas.
 @export_range(0.0, 4.0, 0.05) var belt_tumble_strength: float = 0.6
 ## Brilho de contorno das pedras (0 = sem contorno iluminado).
-@export_range(0.0, 2.0, 0.01) var belt_rim_strength: float = 0.18
+@export_range(0.0, 2.0, 0.01) var belt_rim_strength: float = 0.45
 ## Emissão das pedras (0 = só luz do sol; >0 = pedra com brilho próprio).
-@export_range(0.0, 2.0, 0.01) var belt_emission_strength: float = 0.0
+@export_range(0.0, 2.0, 0.01) var belt_emission_strength: float = 0.08
 ## Rugosidade das pedras (0 = espelhado, 1 = fosco).
 @export_range(0.0, 1.0, 0.01) var belt_roughness: float = 0.9
-## Profundidade da faixa (u). 0 = infinito (o campo não tem fim, continua sempre).
-@export_range(0.0, 8000.0, 50.0, "suffix:u (0=infinito)") var belt_depth: float = 0.0
+## Tempo para cruzar o cinturão (s). 0 = infinito (contínuo, sem fim).
+@export_range(0.0, 300.0, 1.0, "suffix:s (0=infinito)") var belt_cross_time_s: float = 60.0
 
 @export_group("Iluminação")
 ## Energia da luz direcional (sol).
@@ -195,6 +205,7 @@ var _asteroids: Array[Obstacle] = []
 var _pool: Array[Obstacle] = []
 var _rng: RandomNumberGenerator = null
 var _shake_timer: float = 0.0
+var _elapsed: float = 0.0
 ## Cinturão decorativo de fundo (MultiMesh, sem colisão).
 var _belt: AsteroidBeltLayer = null
 ## Cooldown de dano por instância de asteroide (id → segundos restantes).
@@ -209,7 +220,7 @@ func _ready() -> void:
 		push_error("AsteroidTest: Camera3D não encontrada na cena.")
 		return
 	_rng = RandomNumberGenerator.new()
-	_rng.seed = 42
+	_rng.randomize()  # CORRIGIDO: seed fixo repetia as mesmas posições toda run
 	# Velocidade do campo: distância total (horizonte + extra) dividida pelo tempo de chegada.
 	approach_speed = (spawn_distance + spawn_start_extra) / maxf(approach_time_s, 0.1)
 	# Carrega o shader espacial apenas se use_shader for true.
@@ -264,10 +275,11 @@ func _criar_cinturao() -> void:
 	# Começa bem além do horizonte (céu limpo): surge como uma linha distante e vai crescendo.
 	var frente := -(maxf(spawn_distance, 100.0) + maxf(spawn_start_extra, 0.0))
 	_belt.z_near = frente
-	# Profundidade 0 = infinito: campo sem fim (a reciclagem mantém cheio).
-	# Preenche toda a faixa visível; a reciclagem garante que nunca acaba.
-	var infinito: bool = belt_depth <= 0.0
-	var profundidade: float = belt_depth if not infinito else 1800.0
+	# Tempo/distância para cruzar a faixa:
+	# 0 = infinito/contínuo (sem fim). >0 = profundidade = velocidade * tempo,
+	# com curva suave 0/30/100/30/0 (entrada, sobe, centro 100, desce, saída).
+	var infinito: bool = belt_cross_time_s <= 0.0
+	var profundidade: float = (approach_speed * belt_cross_time_s) if not infinito else 1800.0
 	_belt.depth_mode_infinite = infinito
 	_belt.z_far = frente - maxf(profundidade, 50.0)
 	_belt.recycle_z = _camera.global_position.z + despawn_behind_distance
@@ -317,6 +329,12 @@ func _retornar_ao_pool(obs: Obstacle) -> void:
 	_collision_cooldowns.erase(obs.get_instance_id())
 	obs.remove_from_group("obstacle")
 	obs.remove_from_group("meteor")
+	# Remove o CollisionShape3D antigo: sem isso, cada respawn empilha mais um
+	# shape no mesmo nó do pool (colisão fica pesada e com raio errado).
+	for c in obs.get_children():
+		if c is CollisionShape3D:
+			obs.remove_child(c)
+			c.queue_free()
 	if obs.get_parent() == self:
 		# Mantém na árvore mas escondido; não remove para não destruir o nó.
 		pass
@@ -385,11 +403,14 @@ func _calcular_emerge_time(distancia: float) -> float:
 
 
 func _spawn_asteroids() -> void:
-	while _asteroids.size() < spawn_count:
+	var alvo := _danger_count_efetivo()
+	while _asteroids.size() < alvo:
+		var fase := _fator_fase()
 		var obs := _obter_do_pool()
 		obs.name = "Asteroid_%d" % _asteroids.size()
-		# Tamanho aleatório + deformação (estica 1 ou 2 eixos, 10% a 70%).
-		var s := _rng.randf_range(asteroid_size_min, asteroid_size_max)
+		# Tamanho aleatório + deformação (estica 1 ou 2 eixos, 10% a 70%), ajustado pela fase.
+		var mult_tamanho := lerpf(danger_size_mult_calm, danger_size_mult_intense, fase)
+		var s := _rng.randf_range(asteroid_size_min, asteroid_size_max) * mult_tamanho
 		var size := Vector3(s, s, s)
 		var eixos := [0, 1, 2]
 		eixos.shuffle()
@@ -431,13 +452,19 @@ func _spawn_asteroids() -> void:
 		shape.shape = SphereShape3D.new()
 		(shape.shape as SphereShape3D).radius = s * 0.55
 		obs.add_child(shape)
-		# Faixa de surgimento: nasce ao longo do cinturão (largura, altura e profundidade).
+		# Faixa de surgimento: distribuído por toda a grade/campo de visão (todas as direções).
 		var forward := -_camera.global_transform.basis.z
 		var right := _camera.global_transform.basis.x
 		var up := _camera.global_transform.basis.y
 		var center := _camera.global_position + forward * distancia
-		var offset := right * _rng.randf_range(-spawn_band_half_width, spawn_band_half_width) \
-			+ up * (spawn_band_center_y + _rng.randf_range(-0.5, 0.5) * spawn_band_height) \
+		# Divide em quadrantes para espalhar (evita "fila"). Cada asteroide pega um quadrante.
+		var idx := _asteroids.size()
+		var qx := 1.0 if (idx % 2 == 0) else -1.0
+		var qy := 1.0 if ((idx >> 1) % 2 == 0) else -1.0
+		var off_x := qx * _rng.randf_range(0.0, spawn_band_half_width)
+		var off_y := spawn_band_center_y + qy * _rng.randf_range(-spawn_band_height * 0.5, spawn_band_height * 0.5)
+		var offset := right * off_x \
+			+ up * off_y \
 			+ forward * _rng.randf_range(-spawn_spread_z, spawn_spread_z)
 		var pos := center + offset
 		obs.position = pos
@@ -447,7 +474,14 @@ func _spawn_asteroids() -> void:
 		var dir := -forward
 		if _rng.randf() < aim_at_camera_pct:
 			dir = (_camera.global_position - pos).normalized()
-		obs.velocity = dir * approach_speed
+		# RADOMIZADO: quebra a trajetória reta (+Z) com tilt em y/x,
+		# para que os asteroides nao formem uma linha no eixo.
+		var tilt: Vector3 = Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0)
+		if tilt.length() > 0.001:
+			var tilt_n: Vector3 = tilt.normalized()
+			dir = (dir + tilt_n * 0.5).normalized()
+		var mult_vel := lerpf(danger_speed_mult_calm, danger_speed_mult_intense, fase)
+		obs.velocity = dir * approach_speed * mult_vel
 		obs.rebuild_tumble()
 		# Emerge diferenciado por distância.
 		var emerge_t := _calcular_emerge_time(distancia)
@@ -480,6 +514,52 @@ func _lethal_center() -> Vector3:
 	## Convenção: forward = -basis.z; recuo = lethal_radius - lethal_rear_margin.
 	var forward := -_camera.global_transform.basis.z
 	return _camera.global_position + forward * maxf(lethal_radius - lethal_rear_margin, 0.0)
+
+
+func _spawn_ativo() -> bool:
+	## Para cinturão finito, para de gerar perigos após (chegada + travessia + 10s).
+	if belt_cross_time_s <= 0.0:
+		return true
+	return _elapsed <= (approach_time_s + belt_cross_time_s + 10.0)
+
+
+func _fator_fase() -> float:
+	## Ritmo por fase: 0 (calmo) .. 1 (intenso). Curva: 0->30->100 (10%) | 100 por 80% | 100->30->0 (10%).
+	var t_inicio := approach_time_s
+	if belt_cross_time_s <= 0.0:
+		# Infinito: sobe suave na entrada e fica em 100.
+		if _elapsed <= t_inicio:
+			return 0.0
+		var rampa_in := maxf(approach_speed * 5.0, 1.0) # ~5s de rampa
+		var te := clampf((_elapsed - t_inicio) / rampa_in, 0.0, 1.0)
+		if te < 0.5:
+			return lerpf(0.0, 0.30, smoothstep(0.0, 1.0, te / 0.5))
+		return lerpf(0.30, 1.0, smoothstep(0.0, 1.0, (te - 0.5) / 0.5))
+	# Finito: 10% entrada, 80% miolo (100), 10% saída.
+	var t_fim := t_inicio + belt_cross_time_s
+	if _elapsed <= t_inicio or _elapsed >= t_fim:
+		return 0.0
+	var da_entrada := _elapsed - t_inicio
+	var ate_saida := t_fim - _elapsed
+	var dur := maxf(belt_cross_time_s, 0.01)
+	var r := dur * 0.10
+	var tef := clampf(da_entrada / r, 0.0, 1.0)
+	var f_entrada := 1.0
+	if tef < 0.5:
+		f_entrada = lerpf(0.0, 0.30, smoothstep(0.0, 1.0, tef / 0.5))
+	else:
+		f_entrada = lerpf(0.30, 1.0, smoothstep(0.0, 1.0, (tef - 0.5) / 0.5))
+	var tsf := clampf(ate_saida / r, 0.0, 1.0)
+	var f_saida := 1.0
+	if tsf < 0.5:
+		f_saida = lerpf(0.0, 0.30, smoothstep(0.0, 1.0, tsf / 0.5))
+	else:
+		f_saida = lerpf(0.30, 1.0, smoothstep(0.0, 1.0, (tsf - 0.5) / 0.5))
+	return clampf(minf(f_entrada, f_saida), 0.0, 1.0)
+func _danger_count_efetivo() -> int:
+	## Quantidade de perigos conforme a fase (calmo -> intenso).
+	var fase := _fator_fase()
+	return int(round(lerpf(float(danger_count_calm), float(spawn_count), fase)))
 
 
 func _refresh_lethality() -> void:
@@ -546,6 +626,7 @@ func _try_collision_damage(obs: Obstacle) -> bool:
 func _process(delta: float) -> void:
 	if _camera == null:
 		return
+	_elapsed += delta
 	# Feedback de câmera: leve balanço para não ficar estática.
 	_shake_timer += delta
 	var shake_offset := Vector3(
@@ -605,11 +686,11 @@ func _process(delta: float) -> void:
 			var valido := _try_collision_damage(obs)
 			if valido:
 				_destroy_asteroid(obs)
-				if auto_respawn:
+				if auto_respawn and _spawn_ativo():
 					_spawn_asteroids()
 			continue
 		i += 1
-	if _asteroids.size() < spawn_count:
+	if _asteroids.size() < _danger_count_efetivo() and _spawn_ativo():
 		_spawn_asteroids()
 
 

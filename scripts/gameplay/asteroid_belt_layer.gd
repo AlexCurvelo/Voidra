@@ -5,12 +5,11 @@ class_name AsteroidBeltLayer
 ## Centenas de pedras desenhadas em UM único MultiMesh = 1 chamada de desenho.
 ## Não colide e não causa dano: é cenário.
 ##
-## Formato: uma FAIXA larga e fina que cruza o horizonte inteiro.
-## - Largura de 9.600 u (4.800 para cada lado): atravessa a tela toda, sem
-##   formar um bloco quadrado no meio do horizonte.
-## - Espessura de 520 u no total: de longe parece uma linha de pedras no
-##   horizonte; conforme se aproxima, as pedras próximas abrem em ângulo e
-##   cobrem a visão toda quando a nave está dentro do cinturão.
+## Formato: um FUNIL que começa como linha no horizonte e abre perto.
+## - Largura de 2.074 u (1.037 para cada lado): 1,2× a grade, atravessa a tela.
+## - Espessura de 2 × half_height_far (36 u) no horizonte: parece uma linha de
+##   pedras. Perto da câmera abre até 2 × half_height_near e cobre a visão toda.
+##   A altura é interpolada pela distância à câmera (ver _altura_em).
 ##
 ## Como funciona:
 ## - As pedras são distribuídas num volume que vai de z_far até perto da câmera.
@@ -35,7 +34,7 @@ const GRID_HALF_HEIGHT := 576.0
 ## Espessura no horizonte (longe), para cima e para baixo (u) — começa minúsculo.
 @export_range(2.0, 900.0, 2.0, "suffix:u") var half_height_far: float = 18.0
 ## Espessura perto da nave (u) — cresce para tomar a grade (691 = 576×1,2).
-@export_range(40.0, 2000.0, 10.0, "suffix:u") var half_height_near: float = 691.0
+@export_range(40.0, 2000.0, 10.0, "suffix:u") var half_height_near: float = 1000.0
 ## Altura do centro da faixa (0 = linha do horizonte).
 @export_range(-600.0, 600.0, 5.0, "suffix:u") var center_y: float = 0.0
 ## Quanto a borda da faixa é irregular (0 = reta, 1 = bem recortada).
@@ -70,27 +69,34 @@ const GRID_HALF_HEIGHT := 576.0
 @export var scroll_speed: float = 20.0
 ## z do mundo em que a pedra "passa" a câmera e volta para o fim do cinturão.
 @export var recycle_z: float = 75.0
+## Distância (u) à frente da câmera em que as pedras são recicladas.
+## Evita que pedras passem tão perto que o frustum da câmera corte o espalhamento em cima/baixo,
+## criando a ilusão de uma “faixa central”. Se 0, só recicla ao passar da câmera.
+## ATENÇÃO: deve ser menor que a distância da boca do cinturão (recycle_target_z).
+## Se for maior, a pedra recém-recolocada cai de novo na zona de reciclagem e o campo
+## nunca anda (vira um aglomerado parado no horizonte).
+@export_range(0.0, 5000.0, 10.0, "suffix:u") var recycle_safe_distance: float = 180.0
 ## Profundidade (z do mundo) onde a pedra reciclada reaparece — logo à frente do
 ## far plane, para o campo nunca esvaziar depois que a nave entra no cinturão.
 @export var recycle_target_z: float = -1750.0
 ## Semente do formato: mesmo valor = mesmo cinturão toda vez.
 @export var belt_seed: int = 20261210
 ## Desvio vertical máximo das pedras (u/s) — algumas sobem, outras descem.
-@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_y_max: float = 6.0
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_y_max: float = 20.0
 ## Desvio lateral máximo das pedras (u/s).
-@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_x_max: float = 1.5
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_x_max: float = 8.0
 
 @export_group("Visual")
 ## Distância máxima desenhada (esconde a borda do cinturão).
 @export var fade_end: float = 1780.0
 ## Distância a partir da qual as pedras começam a desaparecer ao se aproximar.
-@export var fade_near: float = 60.0
+@export var fade_near: float = 40.0
 ## Largura da faixa de desaparecimento perto da câmera (fade suave).
-@export var fade_band: float = 150.0
+@export var fade_band: float = 100.0
 ## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
 @export_range(0.0, 3000.0, 10.0, "suffix:u") var fade_far_band: float = 1400.0
 ## Distância para ficar "completo": longe = pontos, perto = asteroide com material.
-@export_range(100.0, 4000.0, 10.0, "suffix:u") var detail_distance: float = 1100.0
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var detail_distance: float = 2200.0
 ## Cor para a qual as pedras se dissolvem ao se aproximar (use a cor do fundo/fog).
 @export var fade_color: Color = Color(0.02, 0.02, 0.04, 1.0)
 ## Se true, as pedras giram lentamente (feito no shader).
@@ -98,9 +104,9 @@ const GRID_HALF_HEIGHT := 576.0
 ## Força do giro das pedras (shader) — 0 = pedras paradas.
 @export_range(0.0, 4.0, 0.05) var tumble_strength: float = 0.6
 ## Brilho de borda das pedras (0 = sem contorno iluminado).
-@export_range(0.0, 2.0, 0.01) var rim_strength: float = 0.18
+@export_range(0.0, 2.0, 0.01) var rim_strength: float = 0.45
 ## Emissão das pedras (0 = sem brilho próprio, só luz do sol).
-@export_range(0.0, 2.0, 0.01) var emission_strength: float = 0.0
+@export_range(0.0, 2.0, 0.01) var emission_strength: float = 0.08
 ## Rugosidade do material (0 = espelhado, 1 = fosco como pedra).
 @export_range(0.0, 1.0, 0.01) var roughness: float = 0.9
 ## Quanto maior, mais forte a curvatura visual do cinturão nas laterais.
@@ -135,30 +141,51 @@ func _fator_profundidade(z_local: float) -> float:
 
 
 func _camada_fator(z_local: float) -> float:
-	## Profundidade 0 (infinito) = entra em curva e depois fica contínuo (sem corte no fim).
-	## Outros valores = curva completa na profundidade: 0, 30, 100, 30, 0.
+	## Fator de densidade/espessura ao longo da profundidade do cinturão.
+	## Infinito: rampa suave 0 -> 30 -> 100 e depois contínuo (sem fim).
+	## Finito: 0 -> 30 -> 100 (10%) | 100 por 80% do tempo | 100 -> 30 -> 0 (10%).
 	var vao := z_near - z_far
 	if vao <= 0.001:
 		return 1.0
-	var t := clampf((z_local - z_far) / vao, 0.0, 1.0)
-	# Curva finita: 0, 30, 100, 30, 0 (sobe e desce).
-	# Infinita: 0, 30, 100, 100, 100 (sobe e permanece contínuo).
-	var pts: Array = [0.0, 0.30, 1.0, 0.30, 0.0]
+	var da_frente := z_near - z_local
+	var do_fundo := z_local - z_far
+
 	if depth_mode_infinite:
-		pts = [0.0, 0.30, 1.0, 1.0, 1.0]
-	var p := t * 4.0
-	var i := int(floor(p))
-	if i >= 4:
-		return float(pts[4])
-	var f := p - float(i)
-	return lerpf(float(pts[i]), float(pts[i + 1]), f)
+		# Infinito: rampa de entrada proporcional pequena e depois contínuo.
+		var rampa_in := vao * 0.10
+		if rampa_in <= 0.0:
+			return 1.0
+		var te := clampf(da_frente / rampa_in, 0.0, 1.0)
+		if te < 0.5:
+			return lerpf(0.0, 0.30, smoothstep(0.0, 1.0, te / 0.5))
+		return lerpf(0.30, 1.0, smoothstep(0.0, 1.0, (te - 0.5) / 0.5))
 
-
+	# Finito: 10% entrada, 80% miolo (100), 10% saída.
+	var rampa := vao * 0.10
+	if rampa <= 0.0:
+		return 1.0
+	var tef := clampf(da_frente / rampa, 0.0, 1.0)
+	var f_entrada := 1.0
+	if tef < 0.5:
+		f_entrada = lerpf(0.0, 0.30, smoothstep(0.0, 1.0, tef / 0.5))
+	else:
+		f_entrada = lerpf(0.30, 1.0, smoothstep(0.0, 1.0, (tef - 0.5) / 0.5))
+	var tsf := clampf(do_fundo / rampa, 0.0, 1.0)
+	var f_saida := 1.0
+	if tsf < 0.5:
+		f_saida = lerpf(0.0, 0.30, smoothstep(0.0, 1.0, tsf / 0.5))
+	else:
+		f_saida = lerpf(0.30, 1.0, smoothstep(0.0, 1.0, (tsf - 0.5) / 0.5))
+	return minf(f_entrada, f_saida)
 func _altura_em(z_local: float) -> float:
-	## Espessura base: fina no horizonte, abre até tomar a grade perto da nave.
-	var base := lerpf(half_height_far, half_height_near, _fator_profundidade(z_local))
-	# 5 camadas: bordas com 30% da espessura, intermediárias 60%, centro 100%.
-	return base * _camada_fator(z_local)
+	## Altura medida pela distância à câmera (não pelo índice de camada).
+	## Horizonte (depth ~ fade_end) = half_height_far: uma linha fina.
+	## Perto da câmera = half_height_near: abre em funil e cerca a visão.
+	var depth := -(_scroll + z_local)
+	var inicio := maxf(fade_near + fade_band, 50.0)
+	var fim := maxf(fade_end - 100.0, inicio + 1.0)
+	var t := clampf(1.0 - (depth - inicio) / (fim - inicio), 0.0, 1.0)
+	return lerpf(half_height_far, half_height_near, smoothstep(0.0, 1.0, t))
 
 
 func _espessura_em(x: float, z: float) -> float:
@@ -192,9 +219,8 @@ func _sortear_ponto(i: int, z_local: float) -> void:
 	_local_z[i] = z_local
 	_local_x[i] = _rng.randf_range(-half_width, half_width)
 	var h := _espessura_em(_local_x[i], z_local)
-	# Distribuição em "sino": a maioria nasce perto do centro da faixa.
-	var t: float = (_rng.randf() + _rng.randf() + _rng.randf()) / 3.0 * 2.0 - 1.0
-	_local_y[i] = center_y + t * h
+	# Distribuição uniforme: espalha por toda a altura (cima/baixo).
+	_local_y[i] = center_y + _rng.randf_range(-h, h)
 	# Deriva: algumas pedras sobem, outras descem, conforme a trajetória.
 	_vel_y[i] = _rng.randf_range(-drift_y_max, drift_y_max)
 	_vel_x[i] = _rng.randf_range(-drift_x_max, drift_x_max)
@@ -266,7 +292,8 @@ func _criar_material() -> ShaderMaterial:
 	mat.set_shader_parameter("fade_far_band", fade_far_band)
 	mat.set_shader_parameter("fade_color", fade_color)
 	mat.set_shader_parameter("detail_distance", detail_distance)
-	mat.set_shader_parameter("lens_enabled", true)
+	# Lente (vesica piscis) desativada por padrão: não ficou boa visualmente.
+	mat.set_shader_parameter("lens_enabled", false)
 	mat.set_shader_parameter("lens_center_y", center_y)
 	mat.set_shader_parameter("lens_r_min", 90.0)
 	mat.set_shader_parameter("lens_r_full", 1123.0)
@@ -358,10 +385,30 @@ func _process(delta: float) -> void:
 		return
 	_scroll += scroll_speed * delta
 	position.z = _scroll
+	var cam := get_node_or_null("Camera3D")
+	var cam_z: float = 0.0
+	if cam:
+		cam_z = cam.global_position.z
 	var n := _multimesh.instance_count
+	# Um único limiar de reciclagem: passar da câmera OU chegar na distância segura.
+	# A segurança é medida só à frente da câmera (z maior), nunca por |z|: assim a
+	# boca do cinturão, que fica muito atrás, não é reciclada a cada frame.
+	var limiar_reciclagem := recycle_z
+	if recycle_safe_distance > 0.0:
+		limiar_reciclagem = minf(recycle_z, cam_z - recycle_safe_distance)
 	for i in range(n):
-		if _scroll + _local_z[i] > recycle_z:
-			_recycle(i)
+		var z_world := _scroll + _local_z[i]
+		if z_world > limiar_reciclagem:
+			var pode_reciclar := depth_mode_infinite
+			if not pode_reciclar:
+				# Finito: recicla enquanto ainda há faixa à frente; para quando o rabo passa.
+				pode_reciclar = (recycle_target_z - _scroll + 120.0) >= z_far
+			if pode_reciclar:
+				_recycle(i)
+			else:
+				# Fim do cinturão: não recicla mais.
+				_local_z[i] = 999999.0
+				_multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, 0, 999999.0)))
 		else:
 			# Deriva suave: as pedras sobem/descem conforme a trajetória.
 			if _vel_y[i] != 0.0 or _vel_x[i] != 0.0:
