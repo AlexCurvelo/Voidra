@@ -23,6 +23,7 @@
 [ext_resource type="PackedScene" uid="uid://b0nt4n13a6448" path="res://addons/starlight/Stars.tscn" id="22_jscy8"]
 [ext_resource type="PackedScene" uid="uid://c1fw0dde572ky" path="res://scenes/ui/radial_blur.tscn" id="23_pm3ni"]
 [ext_resource type="Script" uid="uid://dg7plg3wnxo30" path="res://addons/starlight/StarGenerator.gd" id="23_y6deb"]
+[ext_resource type="Script" uid="uid://bqy0pxdbhc7tk" path="res://scripts/gameplay/asteroid_belt_layer.gd" id="30_belt"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ce8b8"]
 shader = ExtResource("20_yc10j")
@@ -98,6 +99,7 @@ unique_name_in_owner = true
 
 [node name="Ship" parent="Track/Follower" unique_id=788509536 instance=ExtResource("7_tipki")]
 unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
 [node name="RunStateSystem" type="Node" parent="Track/Follower" unique_id=1622307944]
 unique_name_in_owner = true
@@ -114,6 +116,10 @@ script = ExtResource("12_pm3ni")
 [node name="MovementSystem" type="Node" parent="Track/Follower" unique_id=1989610480]
 unique_name_in_owner = true
 script = ExtResource("13_y6deb")
+hold_move_speed_mult = 0.5
+steer_yaw_deg = 50.0
+steer_pitch_deg = 50.0
+steer_rotation_smooth = 15.0
 
 [node name="DangerTierSystem" type="Node" parent="Track/Follower" unique_id=1864199505]
 unique_name_in_owner = true
@@ -153,6 +159,42 @@ omni_range = 50.0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2097427980]
 environment = SubResource("Environment_jscy8")
+
+[node name="CinturaoFundo" type="Node3D" parent="."]
+script = ExtResource("30_belt")
+instance_count = 15000
+half_width = 1037.0
+half_height_far = 30.0
+half_height_near = 1000.0
+center_y = 0.0
+irregularity = 0.55
+irregularity_scale = 600.0
+big_center_bias = 0.0
+density_near_bias = 1.8
+rock_size_min = 12.0
+rock_size_max = 40.0
+small_rock_bias = 2.0
+z_near = -4750.0
+z_far = -15250.0
+depth_mode_infinite = false
+scroll_speed = 175.0
+recycle_z = 65.0
+recycle_safe_distance = 180.0
+recycle_target_z = -1740.0
+belt_seed = 20261210
+drift_y_max = 20.0
+drift_x_max = 8.0
+fade_end = 1790.0
+fade_near = 40.0
+fade_band = 100.0
+fade_far_band = 500.0
+detail_distance = 2200.0
+fade_color = Color(0.02, 0.02, 0.04, 1)
+enable_tumble = true
+tumble_strength = 0.6
+rim_strength = 0.45
+emission_strength = 0.08
+roughness = 0.9
 
 [node name="RadialBlurLayer" parent="." unique_id=111302932 instance=ExtResource("23_pm3ni")]
 
