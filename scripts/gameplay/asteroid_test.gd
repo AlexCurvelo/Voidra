@@ -221,8 +221,8 @@ func _ready() -> void:
 		return
 	_rng = RandomNumberGenerator.new()
 	_rng.randomize()  # CORRIGIDO: seed fixo repetia as mesmas posições toda run
-	# Velocidade do campo: distância total (horizonte + extra) dividida pelo tempo de chegada.
-	approach_speed = (spawn_distance + spawn_start_extra) / maxf(approach_time_s, 0.1)
+	# Velocidade do campo: distância de spawn dividida pelo tempo de chegada.
+	approach_speed = spawn_distance / maxf(approach_time_s, 0.1)
 	# Carrega o shader espacial apenas se use_shader for true.
 	if use_shader:
 		_asteroid_shader = load(ASTEROID_SHADER_PATH) as Shader
