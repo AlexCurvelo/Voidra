@@ -32,7 +32,7 @@ const GRID_HALF_HEIGHT := 576.0
 ## Largura da faixa, de cada lado (u) — 1,2× a grade (1037 = 864×1,2).
 @export_range(500.0, 8000.0, 10.0, "suffix:u") var half_width: float = 1037.0
 ## Espessura no horizonte (longe), para cima e para baixo (u) — começa minúsculo.
-@export_range(2.0, 900.0, 2.0, "suffix:u") var half_height_far: float = 18.0
+@export_range(2.0, 900.0, 2.0, "suffix:u") var half_height_far: float = 30.0
 ## Espessura perto da nave (u) — cresce para tomar a grade (691 = 576×1,2).
 @export_range(40.0, 2000.0, 10.0, "suffix:u") var half_height_near: float = 1000.0
 ## Altura do centro da faixa (0 = linha do horizonte).
@@ -44,41 +44,38 @@ const GRID_HALF_HEIGHT := 576.0
 
 @export_group("Quantidade e Tamanho das Pedras")
 ## Quantas pedras decorativas o cinturão tem (custo: 1 draw call).
-@export var instance_count: int = 3000
+@export var instance_count: int = 15000
 ## Tamanho mínimo de uma pedra (u).
-@export var rock_size_min: float = 6.0
+@export var rock_size_min: float = 12.0
 ## Tamanho máximo de uma pedra (u).
-@export var rock_size_max: float = 36.0
+@export var rock_size_max: float = 40.0
 ## >1 = mais pedras pequenas que grandes (2 = maioria pequena).
 @export_range(1.0, 4.0, 0.1) var small_rock_bias: float = 2.0
 ## Quanto os asteroides maiores se concentram no centro da faixa (0 = espalhados).
-@export_range(0.0, 1.0, 0.05) var big_center_bias: float = 0.75
+@export_range(0.0, 1.0, 0.05) var big_center_bias: float = 0.0
 ## Densidade: >1 concentra mais pedras perto da nave (longe fica ralo, perto fica cheio).
 @export_range(0.2, 4.0, 0.1) var density_near_bias: float = 1.8
 
 @export_group("Profundidade")
 ## Profundidade mais próxima da câmera no início (local, negativo).
-@export var z_near: float = -260.0
+@export var z_near: float = -4750.0
 ## Profundidade mais distante do cinturão (local, negativo).
-@export var z_far: float = -1750.0
+@export var z_far: float = -15250.0
 ## Se true, cinturão contínuo/infinito (sem curva de camadas nas pontas).
-@export var depth_mode_infinite: bool = true
+@export var depth_mode_infinite: bool = false
 
 @export_group("Movimento")
 ## Velocidade de aproximação (u/s) — use a mesma dos asteroides de perigo.
-@export var scroll_speed: float = 20.0
-## z do mundo em que a pedra "passa" a câmera e volta para o fim do cinturão.
-@export var recycle_z: float = 75.0
-## Distância (u) à frente da câmera em que as pedras são recicladas.
-## Evita que pedras passem tão perto que o frustum da câmera corte o espalhamento em cima/baixo,
-## criando a ilusão de uma “faixa central”. Se 0, só recicla ao passar da câmera.
-## ATENÇÃO: deve ser menor que a distância da boca do cinturão (recycle_target_z).
-## Se for maior, a pedra recém-recolocada cai de novo na zona de reciclagem e o campo
-## nunca anda (vira um aglomerado parado no horizonte).
-@export_range(0.0, 5000.0, 10.0, "suffix:u") var recycle_safe_distance: float = 180.0
+@export var scroll_speed: float = 175.0
+## Margem atrás da câmera (u) para reciclar a pedra (quando há câmera ativa).
+## Também usado como limiar absoluto se a câmera não for encontrada.
+@export var recycle_z: float = 65.0
+## (Legado) Distância à frente da câmera para reciclagem antecipada.
+## Mantido em 0 para que as pedras cheguem até a nave; valores > 0 reciclam antes.
+@export_range(0.0, 5000.0, 10.0, "suffix:u") var recycle_safe_distance: float = 0.0
 ## Profundidade (z do mundo) onde a pedra reciclada reaparece — logo à frente do
 ## far plane, para o campo nunca esvaziar depois que a nave entra no cinturão.
-@export var recycle_target_z: float = -1750.0
+@export var recycle_target_z: float = -1740.0
 ## Semente do formato: mesmo valor = mesmo cinturão toda vez.
 @export var belt_seed: int = 20261210
 ## Desvio vertical máximo das pedras (u/s) — algumas sobem, outras descem.
@@ -88,13 +85,13 @@ const GRID_HALF_HEIGHT := 576.0
 
 @export_group("Visual")
 ## Distância máxima desenhada (esconde a borda do cinturão).
-@export var fade_end: float = 1780.0
+@export var fade_end: float = 1790.0
 ## Distância a partir da qual as pedras começam a desaparecer ao se aproximar.
 @export var fade_near: float = 40.0
 ## Largura da faixa de desaparecimento perto da câmera (fade suave).
 @export var fade_band: float = 100.0
 ## Faixa de surgimento no horizonte (u): quanto maior, mais suave a entrada.
-@export_range(0.0, 3000.0, 10.0, "suffix:u") var fade_far_band: float = 1400.0
+@export_range(0.0, 3000.0, 10.0, "suffix:u") var fade_far_band: float = 500.0
 ## Distância para ficar "completo": longe = pontos, perto = asteroide com material.
 @export_range(100.0, 4000.0, 10.0, "suffix:u") var detail_distance: float = 2200.0
 ## Cor para a qual as pedras se dissolvem ao se aproximar (use a cor do fundo/fog).
@@ -385,16 +382,20 @@ func _process(delta: float) -> void:
 		return
 	_scroll += scroll_speed * delta
 	position.z = _scroll
-	var cam := get_node_or_null("Camera3D")
+	var cam := get_viewport().get_camera_3d()
 	var cam_z: float = 0.0
-	if cam:
+	if cam != null:
 		cam_z = cam.global_position.z
 	var n := _multimesh.instance_count
-	# Um único limiar de reciclagem: passar da câmera OU chegar na distância segura.
-	# A segurança é medida só à frente da câmera (z maior), nunca por |z|: assim a
-	# boca do cinturão, que fica muito atrás, não é reciclada a cada frame.
+	# Reciclagem: depois que a pedra passa da câmera (para trás, +Z) por recycle_z.
+	# Usa a câmera real do viewport (não um filho do belt) para funcionar na main.
 	var limiar_reciclagem := recycle_z
-	if recycle_safe_distance > 0.0:
+	if cam != null:
+		limiar_reciclagem = cam_z + maxf(recycle_z, 0.0)
+		# Legado: recycle_safe_distance > 0 força reciclagem antecipada (à frente).
+		if recycle_safe_distance > 0.0:
+			limiar_reciclagem = minf(limiar_reciclagem, cam_z - recycle_safe_distance)
+	elif recycle_safe_distance > 0.0:
 		limiar_reciclagem = minf(recycle_z, cam_z - recycle_safe_distance)
 	for i in range(n):
 		var z_world := _scroll + _local_z[i]
