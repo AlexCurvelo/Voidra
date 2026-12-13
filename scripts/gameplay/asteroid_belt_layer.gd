@@ -66,8 +66,11 @@ const GRID_HALF_HEIGHT := 576.0
 @export var depth_mode_infinite: bool = false
 
 @export_group("Movimento")
-## Velocidade de aproximação (u/s) — use a mesma dos asteroides de perigo.
-@export var scroll_speed: float = 175.0
+## Velocidade visual do cinturão como múltiplo da velocidade da nave.
+## O scroll real = flight_speed da nave × este fator (única fonte de verdade).
+@export_range(0.0, 3.0, 0.05) var scroll_speed_factor: float = 1.0
+## Velocidade fixa de fallback (u/s) se a nave não for encontrada.
+@export_range(0.0, 2000.0, 10.0, "suffix:u") var scroll_speed_fallback: float = 175.0
 ## Margem atrás da câmera (u) para reciclar a pedra (quando há câmera ativa).
 ## Também usado como limiar absoluto se a câmera não for encontrada.
 @export var recycle_z: float = 65.0
@@ -86,7 +89,7 @@ const GRID_HALF_HEIGHT := 576.0
 
 @export_group("Perigos (colisão)")
 ## Quantidade de asteroides perigosos ativos (dentro da área da nave).
-@export_range(0, 60, 1) var hazard_count: int = 8
+@export_range(0, 60, 1) var hazard_count: int = 16
 ## Se true, cria asteroides perigosos com colisão.
 @export var hazard_enabled: bool = true
 ## Metade da largura da área onde perigos aparecem (alcançável pela nave).
@@ -99,6 +102,12 @@ const GRID_HALF_HEIGHT := 576.0
 @export var hazard_size_max: float = 18.0
 ## Multiplicador de velocidade dos perigos (1 = mesma do cinturão).
 @export_range(0.1, 3.0, 0.05) var hazard_speed_mult: float = 1.0
+## Deriva lateral máxima dos perigos (u/s) — movimento próprio além da nave.
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var hazard_drift_x_max: float = 3.0
+## Deriva vertical máxima dos perigos (u/s) — movimento próprio além da nave.
+@export_range(0.0, 30.0, 0.5, "suffix:u/s") var hazard_drift_y_max: float = 3.0
+## Distância mínima entre perigos para evitar sobreposição (u).
+@export_range(0.0, 500.0, 5.0, "suffix:u") var hazard_min_separation: float = 60.0
 
 @export_group("Visual")
 ## Distância máxima desenhada (esconde a borda do cinturão).
@@ -142,13 +151,20 @@ var _frames_dir: int = 0
 var _hazards: Array = []
 var _hazard_rng: RandomNumberGenerator = null
 var _hazards_prontos: bool = false
+var _controller: Node3D = null
+var _hazard_min_sep_sq: float = 0.0
 
 
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = belt_seed
+	_hazard_min_sep_sq = hazard_min_separation * hazard_min_separation
 	# Direção é resolvida após alguns frames (a câmera pode mudar orientação no start).
 	_construir()
+	# Referência ao controller para ler a velocidade da nave (fonte de verdade).
+	var root := get_parent()
+	if root:
+		_controller = root.get_node_or_null("Track/Follower")
 
 
 func _configurar_direcao_pela_camera() -> bool:
@@ -167,20 +183,33 @@ func _configurar_direcao_pela_camera() -> bool:
 		z_near = -z_near
 		z_far = -z_far
 		recycle_target_z = -recycle_target_z
-		scroll_speed = -absf(scroll_speed)
 		mudou = true
 	elif forward_z < 0.0 and z_near > 0.0:
 		z_near = -z_near
 		z_far = -z_far
 		recycle_target_z = -recycle_target_z
-		scroll_speed = absf(scroll_speed)
 		mudou = true
 	_direcao_configurada = true
 	return mudou
 
 
 func _dir_viagem() -> float:
-	return 1.0 if scroll_speed >= 0.0 else -1.0
+	## Direção de viagem baseada na orientação da câmera (+Z ou -Z).
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return 1.0
+	var forward_z: float = -cam.global_transform.basis.z.z
+	return 1.0 if forward_z >= 0.0 else -1.0
+
+
+func _obter_velocidade_nave() -> float:
+	## Lê a velocidade atual da nave (fonte única de verdade).
+	## Retorna o valor absoluto com sinal da direção de viagem.
+	if _controller and _controller.has_method("flight_speed"):
+		var v: float = float(_controller.call("flight_speed"))
+		return v * _dir_viagem()
+	# Fallback se o controller não for encontrado.
+	return scroll_speed_fallback * _dir_viagem()
 
 
 func _fator_profundidade(z_local: float) -> float:
@@ -499,13 +528,33 @@ func _configurar_hazard(obs: Obstacle) -> void:
 	var cam_pos := cam.global_position if cam else Vector3.ZERO
 	var dir := _dir_viagem()
 	var dist := _hazard_rng.randf_range(600.0, 2600.0)
-	var z_world := cam_pos.z + dir * (-dist)
-	var x: float = _hazard_rng.randf_range(-hazard_half_width, hazard_half_width)
-	var y: float = _hazard_rng.randf_range(-hazard_half_height, hazard_half_height)
+	var z_world := cam_pos.z + dir * dist
+	# separação mínima: reposiciona se estiver muito perto de outro perigo
+	var tentativas: int = 0
+	var pos_ok: bool = false
+	var x: float = 0.0
+	var y: float = 0.0
+	while tentativas < 20 and not pos_ok:
+		x = _hazard_rng.randf_range(-hazard_half_width, hazard_half_width)
+		y = _hazard_rng.randf_range(-hazard_half_height, hazard_half_height)
+		pos_ok = true
+		for h in _hazards:
+			if h == null or not is_instance_valid(h):
+				continue
+			if h == obs:
+				continue
+			var d2: float = (h.global_position - Vector3(x, y, z_world)).length_squared()
+			if d2 < _hazard_min_sep_sq:
+				pos_ok = false
+				break
+		tentativas += 1
 	obs.global_position = Vector3(x, y, z_world)
-	# velocidade: mesma direção do cinturão
-	var vz: float = scroll_speed * hazard_speed_mult
-	obs.velocity = Vector3(0.0, 0.0, vz)
+	# velocidade: velocidade da nave + deriva própria pequena (configurável)
+	var vel_nave_z: float = _obter_velocidade_nave()
+	var vz: float = -vel_nave_z * hazard_speed_mult
+	var vx: float = _hazard_rng.randf_range(-hazard_drift_x_max, hazard_drift_x_max)
+	var vy: float = _hazard_rng.randf_range(-hazard_drift_y_max, hazard_drift_y_max)
+	obs.velocity = Vector3(vx, vy, vz)
 	obs.add_to_group("obstacle")
 	if not obs.is_in_group("obstacle"):
 		obs.add_to_group("obstacle")
@@ -528,7 +577,7 @@ func _reciclar_hazards() -> void:
 		if obs == null or not is_instance_valid(obs):
 			continue
 		var z_world: float = obs.global_position.z
-		var passou: bool = (z_world > cam_z + margem) if dir >= 0.0 else (z_world < cam_z - margem)
+		var passou: bool = (z_world < cam_z - margem) if dir >= 0.0 else (z_world > cam_z + margem)
 		if passou or obs.fragmented:
 			_respawn_hazard(obs)
 
@@ -559,15 +608,18 @@ func _process(delta: float) -> void:
 				_frames_dir = 0
 	_garantir_hazards()
 	_reciclar_hazards()
-	_scroll += scroll_speed * delta
+	# Velocidade do cinturão acompanha a nave (fonte única de verdade).
+	var vel_nave: float = _obter_velocidade_nave()
+	var scroll_speed_atual: float = vel_nave * scroll_speed_factor
+	_scroll -= scroll_speed_atual * delta
 	position.z = _scroll
 	var cam := get_viewport().get_camera_3d()
 	var cam_z: float = 0.0
 	if cam != null:
 		cam_z = cam.global_position.z
 	var n := _multimesh.instance_count
-	# Direção: scroll_speed > 0 => move para +Z; < 0 => move para -Z.
-	var dir := 1.0 if scroll_speed >= 0.0 else -1.0
+	# Direção: scroll_speed_atual > 0 => move para +Z; < 0 => move para -Z.
+	var dir := 1.0 if scroll_speed_atual >= 0.0 else -1.0
 	# Reciclagem: depois que a pedra passa da câmera (para trás) por recycle_z.
 	var limiar_reciclagem := recycle_z
 	if cam != null:
