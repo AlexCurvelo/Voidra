@@ -58,7 +58,8 @@ const GRID_HALF_HEIGHT := 576.0
 
 @export_group("Profundidade")
 ## Profundidade mais próxima da câmera no início (local, negativo).
-@export var z_near: float = -4750.0
+## Para "já aparecer" no início, use um valor próximo (ex.: -800). Para "surgir do horizonte", use distante (ex.: -4750).
+@export var z_near: float = -800.0
 ## Profundidade mais distante do cinturão (local, negativo).
 @export var z_far: float = -15250.0
 ## Se true, cinturão contínuo/infinito (sem curva de camadas nas pontas).
