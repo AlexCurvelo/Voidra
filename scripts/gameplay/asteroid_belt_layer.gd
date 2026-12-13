@@ -264,6 +264,9 @@ func _sortear_ponto(i: int, z_local: float) -> void:
 
 func _construir() -> void:
 	## Monta o MultiMesh com todas as pedras e adiciona ao nó.
+	if _mm != null and is_instance_valid(_mm):
+		_mm.queue_free()
+		_mm = null
 	var unit := AsteroidModel.build(0, Vector3.ONE)
 	if unit == null:
 		push_warning("AsteroidBeltLayer: asteroid_base.glb não encontrado — cinturão desativado.")
@@ -295,11 +298,13 @@ func _construir() -> void:
 	_mm.multimesh = _multimesh
 	_mm.material_override = mat
 	_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# O nó se move em +Z e as pedras reciclam: a caixa de visibilidade precisa cobrir tudo.
+	# O nó se move no eixo Z e as pedras reciclam: a caixa de visibilidade precisa cobrir tudo.
 	var meia_altura := maxf(half_height_far, half_height_near) + absf(center_y) + 200.0
+	var z_min := minf(z_near, z_far) - 1000.0
+	var z_max := maxf(z_near, z_far) + 1000.0
 	_mm.custom_aabb = AABB(
-		Vector3(-half_width - 200.0, -meia_altura, z_far - 1000.0),
-		Vector3((half_width + 200.0) * 2.0, meia_altura * 2.0, absf(z_far) + 2000.0))
+		Vector3(-half_width - 200.0, -meia_altura, z_min),
+		Vector3((half_width + 200.0) * 2.0, meia_altura * 2.0, z_max - z_min))
 	add_child(_mm)
 	VoidraLog.info("ASTEROID_TEST", "cinturao_criado", {
 		"pedras": n,
