@@ -84,6 +84,22 @@ const GRID_HALF_HEIGHT := 576.0
 ## Desvio lateral máximo das pedras (u/s).
 @export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_x_max: float = 8.0
 
+@export_group("Perigos (colisão)")
+## Quantidade de asteroides perigosos ativos (dentro da área da nave).
+@export_range(0, 60, 1) var hazard_count: int = 8
+## Se true, cria asteroides perigosos com colisão.
+@export var hazard_enabled: bool = true
+## Metade da largura da área onde perigos aparecem (alcançável pela nave).
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var hazard_half_width: float = 864.0
+## Metade da altura da área onde perigos aparecem.
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var hazard_half_height: float = 576.0
+## Tamanho mínimo do asteroide perigoso.
+@export var hazard_size_min: float = 8.0
+## Tamanho máximo do asteroide perigoso.
+@export var hazard_size_max: float = 18.0
+## Multiplicador de velocidade dos perigos (1 = mesma do cinturão).
+@export_range(0.1, 3.0, 0.05) var hazard_speed_mult: float = 1.0
+
 @export_group("Visual")
 ## Distância máxima desenhada (esconde a borda do cinturão).
 @export var fade_end: float = 1790.0
@@ -123,6 +139,9 @@ var _scroll: float = 0.0
 var _rebase_dist: float = 5000.0
 var _direcao_configurada: bool = false
 var _frames_dir: int = 0
+var _hazards: Array = []
+var _hazard_rng: RandomNumberGenerator = null
+var _hazards_prontos: bool = false
 
 
 func _ready() -> void:
@@ -421,6 +440,108 @@ func _rebase() -> void:
 		_escrever(i)
 
 
+func _garantir_hazards() -> void:
+	if not hazard_enabled or _hazards_prontos:
+		return
+	if not _direcao_configurada:
+		return
+	_hazard_rng = RandomNumberGenerator.new()
+	_hazard_rng.seed = belt_seed + 777
+	var alvo: int = maxi(hazard_count, 0)
+	for i in range(alvo):
+		_criar_hazard()
+	_hazards_prontos = true
+
+
+func _criar_hazard() -> void:
+	var obs := Obstacle.new()
+	obs.name = "Hazard_%d" % _hazards.size()
+	var parent := get_parent()
+	if parent:
+		parent.add_child(obs)
+	else:
+		add_child(obs)
+	_configurar_hazard(obs)
+	_hazards.append(obs)
+
+
+func _configurar_hazard(obs: Obstacle) -> void:
+	var s: float = _hazard_rng.randf_range(hazard_size_min, hazard_size_max)
+	var mesh: Mesh = AsteroidModel.build(0, Vector3(s, s, s))
+	if mesh == null:
+		return
+	obs.mesh = mesh
+	obs.scale = Vector3.ONE
+	obs.radius = s * 0.55
+	obs.mass = s * s * s * 0.4
+	obs.lethal = true
+	obs.fragmented = false
+	# colisão
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = s * 0.55
+	shape.shape = sphere
+	# remove shapes antigas se reciclando
+	for c in obs.get_children():
+		if c is CollisionShape3D:
+			c.queue_free()
+	obs.add_child(shape)
+	# body
+	var body := BodyProperties.new()
+	body.scale = s
+	body.radius = s * 0.55
+	body.density = 1.0
+	body.restitution = 0.55
+	obs.body = body
+	obs.rebuild_tumble()
+	# posição: à frente da câmera, dentro da área alcançável pela nave (grade)
+	var cam := get_viewport().get_camera_3d()
+	var cam_pos := cam.global_position if cam else Vector3.ZERO
+	var dir := _dir_viagem()
+	var dist := _hazard_rng.randf_range(600.0, 2600.0)
+	var z_world := cam_pos.z + dir * (-dist)
+	var x: float = _hazard_rng.randf_range(-hazard_half_width, hazard_half_width)
+	var y: float = _hazard_rng.randf_range(-hazard_half_height, hazard_half_height)
+	obs.global_position = Vector3(x, y, z_world)
+	# velocidade: mesma direção do cinturão
+	var vz: float = scroll_speed * hazard_speed_mult
+	obs.velocity = Vector3(0.0, 0.0, vz)
+	obs.add_to_group("obstacle")
+	if not obs.is_in_group("obstacle"):
+		obs.add_to_group("obstacle")
+	obs.visible = true
+	obs.set_process(true)
+	obs.set_physics_process(true)
+
+
+func _reciclar_hazards() -> void:
+	if not _hazards_prontos:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cam_z := cam.global_position.z
+	var dir := _dir_viagem()
+	var margem: float = maxf(recycle_z, 120.0)
+	for i in range(_hazards.size()):
+		var obs: Obstacle = _hazards[i] as Obstacle
+		if obs == null or not is_instance_valid(obs):
+			continue
+		var z_world: float = obs.global_position.z
+		var passou: bool = (z_world > cam_z + margem) if dir >= 0.0 else (z_world < cam_z - margem)
+		if passou or obs.fragmented:
+			_respawn_hazard(obs)
+
+
+func _respawn_hazard(obs: Obstacle) -> void:
+	# limpa shape antiga
+	for c in obs.get_children():
+		if c is CollisionShape3D:
+			c.queue_free()
+	# reposiciona como novo
+	_configurar_hazard(obs)
+
+
 func _process(delta: float) -> void:
 	if _multimesh == null:
 		return
@@ -436,6 +557,8 @@ func _process(delta: float) -> void:
 			if not _direcao_configurada:
 				# câmera ainda não encontrada: tenta de novo depois
 				_frames_dir = 0
+	_garantir_hazards()
+	_reciclar_hazards()
 	_scroll += scroll_speed * delta
 	position.z = _scroll
 	var cam := get_viewport().get_camera_3d()
