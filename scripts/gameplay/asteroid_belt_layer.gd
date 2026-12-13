@@ -120,18 +120,54 @@ var _vel_y: PackedFloat32Array = PackedFloat32Array()
 var _vel_x: PackedFloat32Array = PackedFloat32Array()
 var _scroll: float = 0.0
 var _rebase_dist: float = 5000.0
+var _direcao_configurada: bool = false
+var _frames_dir: int = 0
 
 
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = belt_seed
+	# Direção é resolvida após alguns frames (a câmera pode mudar orientação no start).
 	_construir()
+
+
+func _configurar_direcao_pela_camera() -> bool:
+	## Alinha o cinturão ao lado para o qual a câmera olha.
+	## Se a câmera olha para +Z mas os valores estão no lado -Z (ou vice-versa),
+	## inverte z_near/z_far/recycle_target_z e o sinal da velocidade.
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return false
+	var forward_z: float = -cam.global_transform.basis.z.z
+	# margem pequena para evitar flip quando quase ortogonal
+	if absf(forward_z) < 0.2:
+		return false
+	var mudou := false
+	if forward_z > 0.0 and z_near < 0.0:
+		z_near = -z_near
+		z_far = -z_far
+		recycle_target_z = -recycle_target_z
+		scroll_speed = -absf(scroll_speed)
+		mudou = true
+	elif forward_z < 0.0 and z_near > 0.0:
+		z_near = -z_near
+		z_far = -z_far
+		recycle_target_z = -recycle_target_z
+		scroll_speed = absf(scroll_speed)
+		mudou = true
+	_direcao_configurada = true
+	return mudou
+
+
+func _dir_viagem() -> float:
+	return 1.0 if scroll_speed >= 0.0 else -1.0
 
 
 func _fator_profundidade(z_local: float) -> float:
 	## 0 = longe (horizonte, linha fina/ralo) · 1 = perto da nave (toma a grade, denso).
 	# Baseado na distância até a câmera (estável mesmo com profundidade infinita).
-	var depth := -(_scroll + z_local)
+	var z_world := _scroll + z_local
+	var depth := -z_world * _dir_viagem()
 	var inicio := maxf(fade_near + fade_band, 50.0)
 	var fim := maxf(fade_end - 100.0, inicio + 1.0)
 	return clampf(1.0 - (depth - inicio) / (fim - inicio), 0.0, 1.0)
@@ -141,11 +177,12 @@ func _camada_fator(z_local: float) -> float:
 	## Fator de densidade/espessura ao longo da profundidade do cinturão.
 	## Infinito: rampa suave 0 -> 30 -> 100 e depois contínuo (sem fim).
 	## Finito: 0 -> 30 -> 100 (10%) | 100 por 80% do tempo | 100 -> 30 -> 0 (10%).
-	var vao := z_near - z_far
+	var dir := _dir_viagem()
+	var vao := absf(z_near - z_far)
 	if vao <= 0.001:
 		return 1.0
-	var da_frente := z_near - z_local
-	var do_fundo := z_local - z_far
+	var da_frente := (z_near - z_local) * dir
+	var do_fundo := (z_local - z_far) * dir
 
 	if depth_mode_infinite:
 		# Infinito: rampa de entrada proporcional pequena e depois contínuo.
@@ -178,7 +215,8 @@ func _altura_em(z_local: float) -> float:
 	## Altura medida pela distância à câmera (não pelo índice de camada).
 	## Horizonte (depth ~ fade_end) = half_height_far: uma linha fina.
 	## Perto da câmera = half_height_near: abre em funil e cerca a visão.
-	var depth := -(_scroll + z_local)
+	var z_world := _scroll + z_local
+	var depth := -z_world * _dir_viagem()
 	var inicio := maxf(fade_near + fade_band, 50.0)
 	var fim := maxf(fade_end - 100.0, inicio + 1.0)
 	var t := clampf(1.0 - (depth - inicio) / (fim - inicio), 0.0, 1.0)
@@ -380,6 +418,18 @@ func _rebase() -> void:
 func _process(delta: float) -> void:
 	if _multimesh == null:
 		return
+	if not _direcao_configurada:
+		_frames_dir += 1
+		if _frames_dir >= 3:
+			var mudou := _configurar_direcao_pela_camera()
+			if mudou:
+				_scroll = 0.0
+				position.z = 0.0
+				_construir()
+				return
+			if not _direcao_configurada:
+				# câmera ainda não encontrada: tenta de novo depois
+				_frames_dir = 0
 	_scroll += scroll_speed * delta
 	position.z = _scroll
 	var cam := get_viewport().get_camera_3d()
@@ -387,29 +437,36 @@ func _process(delta: float) -> void:
 	if cam != null:
 		cam_z = cam.global_position.z
 	var n := _multimesh.instance_count
-	# Reciclagem: depois que a pedra passa da câmera (para trás, +Z) por recycle_z.
-	# Usa a câmera real do viewport (não um filho do belt) para funcionar na main.
+	# Direção: scroll_speed > 0 => move para +Z; < 0 => move para -Z.
+	var dir := 1.0 if scroll_speed >= 0.0 else -1.0
+	# Reciclagem: depois que a pedra passa da câmera (para trás) por recycle_z.
 	var limiar_reciclagem := recycle_z
 	if cam != null:
-		limiar_reciclagem = cam_z + maxf(recycle_z, 0.0)
-		# Legado: recycle_safe_distance > 0 força reciclagem antecipada (à frente).
-		if recycle_safe_distance > 0.0:
-			limiar_reciclagem = minf(limiar_reciclagem, cam_z - recycle_safe_distance)
+		if dir >= 0.0:
+			limiar_reciclagem = cam_z + maxf(recycle_z, 0.0)
+			if recycle_safe_distance > 0.0:
+				limiar_reciclagem = minf(limiar_reciclagem, cam_z - recycle_safe_distance)
+		else:
+			limiar_reciclagem = cam_z - maxf(recycle_z, 0.0)
+			if recycle_safe_distance > 0.0:
+				limiar_reciclagem = maxf(limiar_reciclagem, cam_z + recycle_safe_distance)
 	elif recycle_safe_distance > 0.0:
 		limiar_reciclagem = minf(recycle_z, cam_z - recycle_safe_distance)
 	for i in range(n):
 		var z_world := _scroll + _local_z[i]
-		if z_world > limiar_reciclagem:
+		var passou := z_world > limiar_reciclagem if dir >= 0.0 else z_world < limiar_reciclagem
+		if passou:
 			var pode_reciclar := depth_mode_infinite
 			if not pode_reciclar:
 				# Finito: recicla enquanto ainda há faixa à frente; para quando o rabo passa.
-				pode_reciclar = (recycle_target_z - _scroll + 120.0) >= z_far
+				var frente_ok: float = recycle_target_z - _scroll + 120.0
+				pode_reciclar = frente_ok >= z_far if dir >= 0.0 else frente_ok <= z_far
 			if pode_reciclar:
 				_recycle(i)
 			else:
 				# Fim do cinturão: não recicla mais.
-				_local_z[i] = 999999.0
-				_multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, 0, 999999.0)))
+				_local_z[i] = 999999.0 * dir
+				_multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, 0, 999999.0 * dir)))
 		else:
 			# Deriva suave: as pedras sobem/descem conforme a trajetória.
 			if _vel_y[i] != 0.0 or _vel_x[i] != 0.0:
@@ -426,5 +483,5 @@ func _process(delta: float) -> void:
 					_local_y[i] = limite_b
 					_vel_y[i] = absf(_vel_y[i]) * 0.5
 				_escrever(i)
-	if _scroll > _rebase_dist:
+	if absf(_scroll) > _rebase_dist:
 		_rebase()
