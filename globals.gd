@@ -32,7 +32,7 @@ func _ready() -> void:
 
 
 func load_settings() -> void:
-	var cfg := ConfigFile.new()
+	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return
 	for k in settings.keys():
@@ -41,10 +41,10 @@ func load_settings() -> void:
 
 
 func save_settings() -> void:
-	var cfg := ConfigFile.new()
+	var cfg: ConfigFile = ConfigFile.new()
 	for k in settings.keys():
 		cfg.set_value("controls", k, settings[k])
-	var err := cfg.save(SETTINGS_PATH)
+	var err: int = cfg.save(SETTINGS_PATH)
 	if err == OK:
 		VoidraLog.info("GLOBALS", "settings_saved", {"path": SETTINGS_PATH})
 	else:

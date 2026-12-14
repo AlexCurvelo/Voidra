@@ -44,7 +44,9 @@ const GRID_HALF_HEIGHT := 576.0
 
 @export_group("Quantidade e Tamanho das Pedras")
 ## Quantas pedras decorativas o cinturão tem (custo: 1 draw call).
-@export var instance_count: int = 15000
+## Com z_far perto do far plane, ~2.200 já dão a mesma densidade visível que 15.000
+## distribuídas até -15.250 (as que passavam do far plane nunca apareciam).
+@export var instance_count: int = 2200
 ## Tamanho mínimo de uma pedra (u).
 @export var rock_size_min: float = 12.0
 ## Tamanho máximo de uma pedra (u).
@@ -61,7 +63,9 @@ const GRID_HALF_HEIGHT := 576.0
 ## Para "já aparecer" no início, use um valor próximo (ex.: -800). Para "surgir do horizonte", use distante (ex.: -4750).
 @export var z_near: float = -800.0
 ## Profundidade mais distante do cinturão (local, negativo).
-@export var z_far: float = -15250.0
+## Mantenha dentro do far plane da câmera (1800): além dele a pedra existe,
+## é processada e é descartada sem desenhar nada.
+@export var z_far: float = -1740.0
 ## Se true, cinturão contínuo/infinito (sem curva de camadas nas pontas).
 @export var depth_mode_infinite: bool = false
 
@@ -82,10 +86,11 @@ const GRID_HALF_HEIGHT := 576.0
 @export var recycle_target_z: float = -1740.0
 ## Semente do formato: mesmo valor = mesmo cinturão toda vez.
 @export var belt_seed: int = 20261210
-## Desvio vertical máximo das pedras (u/s) — algumas sobem, outras descem.
-@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_y_max: float = 20.0
-## Desvio lateral máximo das pedras (u/s).
-@export_range(0.0, 30.0, 0.5, "suffix:u/s") var drift_x_max: float = 8.0
+## Deriva vertical das pedras (amplitude da oscilação no shader, u).
+## Algumas sobem, outras descem. Custo de CPU zero (feito no GPU).
+@export_range(0.0, 120.0, 0.5, "suffix:u") var drift_y_max: float = 60.0
+## Deriva lateral das pedras (amplitude da oscilação no shader, u).
+@export_range(0.0, 120.0, 0.5, "suffix:u") var drift_x_max: float = 32.0
 
 @export_group("Perigos (colisão)")
 ## Quantidade de asteroides perigosos ativos (dentro da área da nave).
@@ -93,15 +98,13 @@ const GRID_HALF_HEIGHT := 576.0
 ## Se true, cria asteroides perigosos com colisão.
 @export var hazard_enabled: bool = true
 ## Metade da largura da área onde perigos aparecem (alcançável pela nave).
-@export_range(100.0, 4000.0, 10.0, "suffix:u") var hazard_half_width: float = 864.0
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var hazard_half_width: float = 648.0
 ## Metade da altura da área onde perigos aparecem.
-@export_range(100.0, 4000.0, 10.0, "suffix:u") var hazard_half_height: float = 576.0
+@export_range(100.0, 4000.0, 10.0, "suffix:u") var hazard_half_height: float = 432.0
 ## Tamanho mínimo do asteroide perigoso.
-@export var hazard_size_min: float = 8.0
+@export var hazard_size_min: float = 24.0
 ## Tamanho máximo do asteroide perigoso.
-@export var hazard_size_max: float = 18.0
-## Multiplicador de velocidade dos perigos (1 = mesma do cinturão).
-@export_range(0.1, 3.0, 0.05) var hazard_speed_mult: float = 1.0
+@export var hazard_size_max: float = 48.0
 ## Deriva lateral máxima dos perigos (u/s) — movimento próprio além da nave.
 @export_range(0.0, 30.0, 0.5, "suffix:u/s") var hazard_drift_x_max: float = 3.0
 ## Deriva vertical máxima dos perigos (u/s) — movimento próprio além da nave.
@@ -142,8 +145,6 @@ var _local_x: PackedFloat32Array = PackedFloat32Array()
 var _local_y: PackedFloat32Array = PackedFloat32Array()
 var _local_z: PackedFloat32Array = PackedFloat32Array()
 var _scale: PackedVector3Array = PackedVector3Array()
-var _vel_y: PackedFloat32Array = PackedFloat32Array()
-var _vel_x: PackedFloat32Array = PackedFloat32Array()
 var _scroll: float = 0.0
 var _rebase_dist: float = 5000.0
 var _direcao_configurada: bool = false
@@ -153,6 +154,8 @@ var _hazard_rng: RandomNumberGenerator = null
 var _hazards_prontos: bool = false
 var _controller: Node3D = null
 var _hazard_min_sep_sq: float = 0.0
+## Malhas dos perigos em cache por tamanho inteiro: reciclar não aloca Mesh nova.
+static var _hazard_mesh_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -160,7 +163,7 @@ func _ready() -> void:
 	_rng.seed = belt_seed
 	_hazard_min_sep_sq = hazard_min_separation * hazard_min_separation
 	# Direção é resolvida após alguns frames (a câmera pode mudar orientação no start).
-	_construir()
+	# O cinturão é construído só depois que a direção foi configurada.
 	# Referência ao controller para ler a velocidade da nave (fonte de verdade).
 	var root := get_parent()
 	if root:
@@ -304,10 +307,8 @@ func _sortear_ponto(i: int, z_local: float) -> void:
 	_local_x[i] = _rng.randf_range(-half_width, half_width)
 	var h := _espessura_em(_local_x[i], z_local)
 	# Distribuição uniforme: espalha por toda a altura (cima/baixo).
+	# A deriva (subir/descer) é feita no shader; aqui só a posição inicial.
 	_local_y[i] = center_y + _rng.randf_range(-h, h)
-	# Deriva: algumas pedras sobem, outras descem, conforme a trajetória.
-	_vel_y[i] = _rng.randf_range(-drift_y_max, drift_y_max)
-	_vel_x[i] = _rng.randf_range(-drift_x_max, drift_x_max)
 
 
 func _construir() -> void:
@@ -330,8 +331,6 @@ func _construir() -> void:
 	_local_y.resize(n)
 	_local_z.resize(n)
 	_scale.resize(n)
-	_vel_y.resize(n)
-	_vel_x.resize(n)
 	for i in range(n):
 		_sortear_ponto(i, _sortear_z())
 		_scale[i] = _sortear_escala(_local_x[i], _local_y[i], _local_z[i])
@@ -381,6 +380,8 @@ func _criar_material() -> ShaderMaterial:
 	mat.set_shader_parameter("fade_far_band", fade_far_band)
 	mat.set_shader_parameter("fade_color", fade_color)
 	mat.set_shader_parameter("detail_distance", detail_distance)
+	mat.set_shader_parameter("drift_x_amp", drift_x_max)
+	mat.set_shader_parameter("drift_y_amp", drift_y_max)
 	# Lente (vesica piscis) desativada por padrão: não ficou boa visualmente.
 	mat.set_shader_parameter("lens_enabled", false)
 	mat.set_shader_parameter("lens_center_y", center_y)
@@ -494,40 +495,65 @@ func _criar_hazard() -> void:
 	_hazards.append(obs)
 
 
+func _hazard_mesh(s: float) -> Mesh:
+	## Malha do perigo por tamanho inteiro (24..48 u). Mesmo valor = mesma malha,
+	## então reciclar reaproveita a Mesh em vez de construir uma nova.
+	var key: int = int(round(s))
+	var cached: Mesh = _hazard_mesh_cache.get(key) as Mesh
+	if cached != null:
+		return cached
+	var mesh: Mesh = AsteroidModel.build(0, Vector3(float(key), float(key), float(key)))
+	if mesh != null:
+		_hazard_mesh_cache[key] = mesh
+	return mesh
+
+
+func _hazard_shape(obs: Obstacle) -> CollisionShape3D:
+	## Reaproveita o CollisionShape3D já filho do perigo (sem queue_free a cada respawn).
+	for c in obs.get_children():
+		if c is CollisionShape3D:
+			return c as CollisionShape3D
+	var shape := CollisionShape3D.new()
+	shape.name = "HazardShape"
+	shape.shape = SphereShape3D.new()
+	obs.add_child(shape)
+	return shape
+
+
 func _configurar_hazard(obs: Obstacle) -> void:
 	var s: float = _hazard_rng.randf_range(hazard_size_min, hazard_size_max)
-	var mesh: Mesh = AsteroidModel.build(0, Vector3(s, s, s))
+	var mesh: Mesh = _hazard_mesh(s)
 	if mesh == null:
 		return
 	obs.mesh = mesh
+	# A malha já vem no tamanho certo: escala do nó fica 1 e o raio físico acompanha s.
 	obs.scale = Vector3.ONE
 	obs.radius = s * 0.55
 	obs.mass = s * s * s * 0.4
 	obs.lethal = true
 	obs.fragmented = false
-	# colisão
-	var shape := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
+	# colisão: shape existente recebe só o novo raio
+	var shape: CollisionShape3D = _hazard_shape(obs)
+	var sphere: SphereShape3D = shape.shape as SphereShape3D
+	if sphere == null:
+		sphere = SphereShape3D.new()
+		shape.shape = sphere
 	sphere.radius = s * 0.55
-	shape.shape = sphere
-	# remove shapes antigas se reciclando
-	for c in obs.get_children():
-		if c is CollisionShape3D:
-			c.queue_free()
-	obs.add_child(shape)
-	# body
-	var body := BodyProperties.new()
+	# body: reaproveita o recurso do nó quando ele já existe
+	var body: BodyProperties = obs.body
+	if body == null:
+		body = BodyProperties.new()
+		obs.body = body
 	body.scale = s
 	body.radius = s * 0.55
 	body.density = 1.0
 	body.restitution = 0.55
-	obs.body = body
 	obs.rebuild_tumble()
 	# posição: à frente da câmera, dentro da área alcançável pela nave (grade)
 	var cam := get_viewport().get_camera_3d()
 	var cam_pos := cam.global_position if cam else Vector3.ZERO
 	var dir := _dir_viagem()
-	var dist := _hazard_rng.randf_range(600.0, 2600.0)
+	var dist := _hazard_rng.randf_range(750.0, 1100.0)
 	var z_world := cam_pos.z + dir * dist
 	# separação mínima: reposiciona se estiver muito perto de outro perigo
 	var tentativas: int = 0
@@ -549,13 +575,12 @@ func _configurar_hazard(obs: Obstacle) -> void:
 				break
 		tentativas += 1
 	obs.global_position = Vector3(x, y, z_world)
-	# velocidade: velocidade da nave + deriva própria pequena (configurável)
-	var vel_nave_z: float = _obter_velocidade_nave()
-	var vz: float = -vel_nave_z * hazard_speed_mult
+	# A aproximação no eixo Z vem do fluxo do mundo (WorldFlowSystem);
+	# aqui apenas a deriva própria (vx/vy) e o corpo (velocity) são mantidos.
 	var vx: float = _hazard_rng.randf_range(-hazard_drift_x_max, hazard_drift_x_max)
 	var vy: float = _hazard_rng.randf_range(-hazard_drift_y_max, hazard_drift_y_max)
+	var vz: float = 0.0
 	obs.velocity = Vector3(vx, vy, vz)
-	obs.add_to_group("obstacle")
 	if not obs.is_in_group("obstacle"):
 		obs.add_to_group("obstacle")
 	obs.visible = true
@@ -573,8 +598,13 @@ func _reciclar_hazards() -> void:
 	var dir := _dir_viagem()
 	var margem: float = maxf(recycle_z, 120.0)
 	for i in range(_hazards.size()):
-		var obs: Obstacle = _hazards[i] as Obstacle
-		if obs == null or not is_instance_valid(obs):
+		var raw = _hazards[i]
+		if not is_instance_valid(raw):
+			_hazards[i] = null
+			_respawn_slot(i)
+			continue
+		var obs: Obstacle = raw as Obstacle
+		if obs == null:
 			continue
 		var z_world: float = obs.global_position.z
 		var passou: bool = (z_world < cam_z - margem) if dir >= 0.0 else (z_world > cam_z + margem)
@@ -583,17 +613,22 @@ func _reciclar_hazards() -> void:
 
 
 func _respawn_hazard(obs: Obstacle) -> void:
-	# limpa shape antiga
-	for c in obs.get_children():
-		if c is CollisionShape3D:
-			c.queue_free()
-	# reposiciona como novo
+	# Reaproveita malha, shape e body do próprio nó: reciclagem sem alocação.
 	_configurar_hazard(obs)
+
+func _respawn_slot(i: int) -> void:
+	# Slot livre (nó destruído, ex.: por colisão): cria um novo hazard
+	# e guarda no slot i, sem duplicar a contagem.
+	var obs := Obstacle.new()
+	obs.name = "Hazard_%d" % i
+	var parent := get_parent()
+	if parent:
+		parent.add_child(obs)
+	_configurar_hazard(obs)
+	_hazards[i] = obs
 
 
 func _process(delta: float) -> void:
-	if _multimesh == null:
-		return
 	if not _direcao_configurada:
 		_frames_dir += 1
 		if _frames_dir >= 3:
@@ -606,6 +641,11 @@ func _process(delta: float) -> void:
 			if not _direcao_configurada:
 				# câmera ainda não encontrada: tenta de novo depois
 				_frames_dir = 0
+	if _multimesh == null:
+		# Constrói o cinturão apenas depois que a direção foi configurada.
+		if _direcao_configurada:
+			_construir()
+		return
 	_garantir_hazards()
 	_reciclar_hazards()
 	# Velocidade do cinturão acompanha a nave (fonte única de verdade).
@@ -641,28 +681,13 @@ func _process(delta: float) -> void:
 			if not pode_reciclar:
 				# Finito: recicla enquanto ainda há faixa à frente; para quando o rabo passa.
 				var frente_ok: float = recycle_target_z - _scroll + 120.0
-				pode_reciclar = frente_ok >= z_far if dir >= 0.0 else frente_ok <= z_far
+				pode_reciclar = frente_ok <= z_far if dir >= 0.0 else frente_ok >= z_far
 			if pode_reciclar:
 				_recycle(i)
 			else:
 				# Fim do cinturão: não recicla mais.
 				_local_z[i] = 999999.0 * dir
 				_multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, 0, 999999.0 * dir)))
-		else:
-			# Deriva suave: as pedras sobem/descem conforme a trajetória.
-			if _vel_y[i] != 0.0 or _vel_x[i] != 0.0:
-				_local_y[i] += _vel_y[i] * delta
-				_local_x[i] += _vel_x[i] * delta
-				# Mantém a pedra dentro da faixa (rebate suavemente na borda irregular).
-				var h := _espessura_em(_local_x[i], _local_z[i])
-				var limite := center_y + h
-				var limite_b := center_y - h
-				if _local_y[i] > limite:
-					_local_y[i] = limite
-					_vel_y[i] = -absf(_vel_y[i]) * 0.5
-				elif _local_y[i] < limite_b:
-					_local_y[i] = limite_b
-					_vel_y[i] = absf(_vel_y[i]) * 0.5
-				_escrever(i)
+	# A deriva é feita no shader: nenhuma instância é reescrita por frame aqui.
 	if absf(_scroll) > _rebase_dist:
 		_rebase()

@@ -51,55 +51,64 @@ Você é o último piloto acordado, fugindo do fim do universo numa pista que se
 
 Esta seção reflete **exatamente** o que está implementado. Se o código mudar, esta seção muda junto.
 
-### Grade e movimento (96×96)
+### Grade e movimento (180×180)
 
-| Parâmetro | Valor | Onde mexer (Inspector) |
+| Parâmetro | Valor real | Onde mexer (Inspector) |
 |---|---|---|
-| `grid_columns` / `grid_rows` | **96 / 96** (total 9.216 faixas, índices 0..95) | `VehicleController` → Grade |
+| `grid_columns` / `grid_rows` | **180 / 180** (total 32.400 faixas, índices 0..179) | `main.tscn` → `Track/Follower` |
 | Passo lateral (X) | **18.0 u** | `VehicleController` → Grade → `base_lane_spacing_x` |
 | Passo vertical (Y) | **12.0 u** | `VehicleController` → Grade → `base_lane_spacing_y` |
-| Área navegável X | **±864 u** (96 × 18 / 2) | derivado |
-| Área navegável Y | **±576 u** (96 × 12 / 2) | derivado |
-| Faixa inicial da nave | ~centro (47, 47) | `MovementSystem` → `_lane_x/_lane_y` |
+| Área navegável X | **±1620 u** (180 × 18 / 2) | derivado |
+| Área navegável Y | **±1080 u** (180 × 12 / 2) | derivado |
+| Faixa inicial da nave | ~centro (89, 89) | `MovementSystem` → `_lane_x/_lane_y` |
+
+> **Aviso:** este bloco listava 96×96 / ±864 / ±576. O `main.tscn` declara 180×180
+> desde 2026-12-07. A fonte de verdade é o nó `Track/Follower` na cena.
 
 **Resposta X/Y:** imediata — a nave vai direto à faixa alvo (sem mola/lerp). Durante stun há desaceleração suave do deslocamento residual.  
 **Repetição ao segurar:** uma faixa a cada `passo / velocidade`, igualando manobra ao avanço em Z.
 
 ### Propulsão (eixo Z) — curva exponencial única por tempo
 
-| Modo | Input | Ratio | Velocidade (u/s) | Tempo p/ 95% |
+| Modo | Input | Ratio real | Configuração real | Tempo p/ 95% |
 |---|---|---|---|---|
-| **Freio** | Ctrl / LB | `0.35×` (`brake_power=0.0`) | **4.2** (mínimo) | `brake_time = 1.20 s` |
-| **Cruzeiro** | (nenhum) | `1.0×` (`cruise_power=1.0`) | **12.0** | — |
-| **Boost** | Shift / RB | `10.0×` (`boost_speed_ratio`) | **120.0** | `accel_time = 0.80 s` |
-| **Turbo (overdrive)** | RB + RT (combo) | até `40.0×` (`turbo_max_multiplier`) | **480.0** | rampa em degraus `turbo_step_interval = 0.5 s` |
+| **Freio** | Ctrl / LB | mínimo `min_speed_ratio` | `brake_power = 0.0` | `brake_time = 1.20 s` |
+| **Cruzeiro** | (nenhum) | `1.0×` | `speed = 20`, `cruise_power = 2.0` | — |
+| **Boost** | Shift / RB | `boost_speed_ratio = 30` | `accel_time = 1.0 s` | `accel_time = 1.0 s` |
+| **Turbo (overdrive)** | RB + RT (combo) | `turbo_max_multiplier = 60` | `turbo_cooldown = 3.0 s` | rampa por tempo |
+
+> **Aviso:** o bloco acima listava 12 / 120 / 480 u/s. Os overrides reais estão no nó
+> `Track/Follower` de `main.tscn` (`speed=20`, `cruise_power=2.0`, ratio 30 e 60).
+> A velocidade final é `speed × (min_ratio + (ratio − min_ratio) × potência)`; por isso
+> mexer em `cruise_power` muda o cruzeiro sem mudar `speed`.
 
 - **Curva:** `1 - exp(-3 * t / T)` — parâmetro de entrada é **tempo**, não taxa. Sem lag duplo entre potência e velocidade.
 - **Freio tem prioridade** se ambos pressionados.
 - **Durante stun (1 s):** motor cortado (`collision_power=0`), acelerador ignorado; velocidade volta a subir quando o controle retorna.
 - **Inércia ao soltar boost sem freiar:** `coast_time_per_ratio = 0.50 s` por razão de excesso sobre o cruzeiro (ex.: 120 u/s → ~11 s para assentar).
 - **Horizonte de spawn:** `1100 u fixas + 4 s × velocidade` (1148 u no cruzeiro, 1580 u no boost).
-- **Obstáculos ativos:** `obstacle_count = 144`.
+- **Obstáculos ativos:** `obstacle_count = 144` + **16 perigos** do cinturão (`CinturaoFundo` → `hazard_count`).
 - **Far plane da câmera:** `view_distance = 1800.0`.
 
 > Configuráveis no Inspector do `VehicleController` (grupos **Modo Cruzeiro**, **Modo Boost**, **Modo Turbo**, **Modo Freio**, **Modo Inércia**, **Grade**).
 
 ### Movimento lateral/vertical (X/Y) — `MovementSystem`
 
-| Parâmetro | Cruzeiro | Boost | Turbo | Freio |
-|---|---|---|---|---|
-| **Steer gain** (sensibilidade) | 1.3 | 1.1 | 1.0 | 1.3 |
-| **Fricção lateral** | 3.5 | 2.5 | 2.0 | 4.5 |
-| **Deadzone interna** | 10% (`inner_deadzone = 0.10`) | | | |
-| **Deadzone externa** | 5% (`outer_deadzone = 0.05`) | | | |
-| **Deadzone axial** | 8% (`axial_deadzone = 0.08`) | | | |
-| **ship_position_smooth** | **9.0** (1/s; maior = responde mais rápido) | | | |
-| **control_recovery_time** | **0.6 s** | | | |
-| **recovery_input_scale_min** | **0.25** | | | |
-| **recovery_spring_scale_min** | **0.6** | | | |
-| **maneuver_speed_min_ratio** | **0.5** | | | |
-| **maneuver_speed_max_ratio** | **2.0** | | | |
-| **friction_damping_share** | **0.5** | | | |
+| Parâmetro | Valor |
+|---|---|
+| **Deadzone interna** | 10% (`inner_deadzone = 0.10`) |
+| **Deadzone externa** | 5% (`outer_deadzone = 0.05`) |
+| **Deadzone axial** | 5% (`axial_deadzone = 0.05`) |
+| **ship_position_smooth** | **7.0** (1/s; maior = responde mais rápido) |
+| **control_recovery_time** | **0.4 s** |
+| **recovery_input_scale_min** | **0.45** |
+| **maneuver_speed_min_ratio** | **0.5** (manobra nunca abaixo de 0,5× o cruzeiro) |
+| **maneuver_speed_max_ratio** | **2.0** (manobra nunca acima de 2× o cruzeiro) |
+
+> **Correção 2026-12-13:** `lateral_friction_*`, `friction_damping_share`,
+> `steer_gain_*` e `recovery_spring_scale_min` apareciam aqui mas **nunca eram
+> lidos no código** (não faziam nada). Foram removidos do script e desta tabela.
+> `maneuver_speed_min/max_ratio` passaram a ser aplicados de verdade.
 
 ### Rotação da Nave (Eixo +Z aponta pro controle) — `MovementSystem`
 
@@ -107,8 +116,8 @@ A nave rotaciona visualmente para a direção do controle (yaw para esquerda/dir
 
 | Parâmetro | Valor | O que faz |
 |---|---|---|
-| `steer_yaw_deg` | **25.0** | Rotação máxima em graus para os lados (eixo Y) ao mover esquerda/direita |
-| `steer_pitch_deg` | **18.0** | Rotação máxima em graus para cima/baixo (eixo X) ao mover para cima/baixo |
+| `steer_yaw_deg` | **50.0** (override em `main.tscn`) | Rotação máxima em graus para os lados (eixo Y) ao mover esquerda/direita |
+| `steer_pitch_deg` | **50.0** (override em `main.tscn`) | Rotação máxima em graus para cima/baixo (eixo X) ao mover para cima/baixo |
 | `ship_rotation_offset_y` | **180.0** | Offset inicial da rotação Y. Use 180 se a nave estiver virada de costas (turbinas para a câmera) |
 | `steer_rotation_smooth` | **8.0** | Suavidade da rotação (1/s; maior = responde mais rápido) |
 
@@ -123,17 +132,17 @@ A nave rotaciona visualmente para a direção do controle (yaw para esquerda/dir
 | `follow_x` | **true** | Acompanha a nave em X (deixe ligado: a nave anda até ±864 u) |
 | `follow_y` | **true** | Acompanha a altura da nave |
 | `follow_z` | **true** | Acompanha o avanço (mantém a nave atrás da câmera) |
-| `follow_distance` | **11.0** | Distância base atrás da nave |
-| `follow_height` | **3.2** | Altura acima da nave |
+| `follow_distance` | **5.0** (padrão do script; confira o override em `ship.tscn`) | Distância base atrás da nave |
+| `follow_height` | **0.0** | Altura acima da nave |
 | **`ship_screen_offset_deg`** | **6.0** | **Controle de centralização**: graus da nave abaixo do centro da tela (0 = morto no centro) |
 | `boost_z_lag` | 1.5 | Recuo no boost |
 | `turbo_z_lag` | 2.5 | Recuo no turbo |
 | `brake_z_lag` | 1.0 | Aproximação no freio/stun |
-| **`max_boost_lag`** | **3.0** | **Teto inviolável do recuo** — 0 = nunca recua; total máx = 11 + 3 = 14 u |
-| `min_follow_distance` | 6.0 | Distância mínima câmera↔nave (trava de segurança) |
+| **`max_boost_lag`** | **3.0** | **Teto inviolável do recuo** — 0 = nunca recua; total máx = 5 + 3 = 8 u |
+| `min_follow_distance` | **3.0** | Distância mínima câmera↔nave (trava de segurança) |
 | `lag_response` | 6.0 | Rapidez do recuo (1/s) |
 | `drift_extra_lag` | 0.5 | Recuo extra durante a deriva do casco |
-| `camera_follow_smooth` | 8.0 | Suavidade da altura (1/s; maior = segue mais rápido) |
+| `camera_follow_smooth` | **10.0** | Suavidade da altura (1/s; maior = segue mais rápido) |
 | `camera_y_exact` | **true** | **Y exato**: câmera alinhada com a nave na altura (sem atraso/lerp). Se false, usa `camera_follow_smooth` |
 | `sway_return` | 3.0 | Volta ao centro do balanço lateral |
 | `opposite_input_sway` | **0.0** | **MVP: desligado** — deslocamento lateral oposto ao movimento (0 = horizonte estável para leitura em 0.5s) |
@@ -146,22 +155,22 @@ A nave rotaciona visualmente para a direção do controle (yaw para esquerda/dir
 | `speed_line_stretch_base` | **6.0** | **MVP: reduzido** — alongamento base das speed lines (teto 18.0 no turbo para não competir com leitura) |
 | `shake_decay` | 6.0 | Quão rápido o shake de impacto some |
 | `shake_damage_magnitude` | 1.0 | Intensidade do shake ao receber dano |
-| `nfs_banking_intensity` | **0.0** | **MVP: desligado** — intensidade do banking inercial (roll/pitch); 0.05 = leve, 0.1 = forte (ativar pós-G2) |
-| `max_banking_roll_deg` | **4.0** | **MVP: reduzido** — roll máximo em graus nas trocas de faixa (era 12.0) |
+| `nfs_banking_intensity` | **0.12** | **Ligado** — intensidade do banking inercial (roll/pitch); 0 = desligado, 0.05 = leve, 0.1 = forte |
+| `max_banking_roll_deg` | **6.0** | Roll máximo em graus nas trocas de faixa |
 | `brake_pitch_deg` | **1.5** | Pitch no freio (graus, mergulho) |
 | `turbo_pitch_deg` | **2.0** | Pitch no turbo (graus, levanta) |
 | `banking_smooth` | **3.0** | Suavização do banking (maior = mais rápido) |
 
 **Comportamento por estado** (distância atrás = `follow_distance` + recuo):
-- **Cruzeiro**: 11,0 u atrás; FOV 75°.
-- **Boost**: recua 1,5 u → 12,5 u; FOV até 90°.
-- **Turbo**: recua 2,5 u → 13,5 u (teto de 14,0 u = 11 + `max_boost_lag`); FOV até 100°; speed lines esticam.
-- **Freio/Stun**: aproxima 1,0 u → 10,0 u (nunca abaixo de `min_follow_distance` = 6); FOV 70°.
+- **Cruzeiro**: 5,0 u atrás; FOV 75°.
+- **Boost**: recua 1,5 u → 6,5 u; FOV até 90°.
+- **Turbo**: recua 2,5 u → 7,5 u (teto de 8,0 u = 5 + `max_boost_lag`); FOV até 100°; speed lines esticam.
+- **Freio/Stun**: aproxima 1,0 u → 4,0 u (nunca abaixo de `min_follow_distance` = 3); FOV 70°.
 - **Deriva (drift)**: adiciona até 0,5 u de recuo extra (dentro do teto).
 
 **Limites (o que impede a nave de "escapar"):**
 - X e Z são **exatos** a cada frame — a câmera nunca fica para trás, mesmo a 480 u/s.
-- `max_boost_lag` trava o recuo em 14,0 u de distância total; a nave nunca chega perto da lente.
+- `max_boost_lag` trava o recuo em 8,0 u de distância total; a nave nunca chega perto da lente.
 - A mira é recalculada por ângulo todo frame, então a nave não sobe/desce na tela quando o recuo muda.
 
 **Ajuste rápido no jogo:** abra `scenes/player/ship.tscn`, selecione `Camera3D` e mexa em:
@@ -187,7 +196,7 @@ A nave rotaciona visualmente para a direção do controle (yaw para esquerda/dir
 - **Roll inercial (MVP: desligado):** `nfs_banking_intensity = 0.0`. Para ativar pós-G2: 0.05 = leve, 0.1 = forte. Aplica-se na direção oposta ao movimento lateral (X): ao virar para a esquerda, a câmera inclina levemente para a direita (força G).
 - **Pitch** reage ao estado de propulsão: freio mergulha (+1.5°), turbo levanta (-2.0°).
 - A rotação é aplicada **após** o `look_at` — a mira/horizonte permanece centralizada na nave; só a imagem inclina (efeito "força G" visual, não afeta gameplay).
-- O recuo em Z continua **travado pelo teto `max_boost_lag`** (padrão 3.0): mesma a 480 u/s a nave não ultrapassa a margem do horizonte.
+- O recuo em Z continua **travado pelo teto `max_boost_lag`** (padrão 3.0): mesmo no turbo a nave não ultrapassa a margem do horizonte.
 - **Speed lines** limitadas: `speed_line_stretch_base = 6.0` com teto 18.0 no turbo para não competir com leitura de obstáculos (Pilar 1).
 - **Nudge do RS (MVP: sutil):** `camera_look_max_yaw_deg = 6.0`, `camera_look_max_pitch_deg = 4.0` para não atrapalhar enquadramento.
 
@@ -229,7 +238,7 @@ A câmera aplica um shader de pós-processamento (CompositorEffect) para estilo 
 
 **Ações registradas** (`scripts/input/input_manager.gd`): `move_left`, `move_right`, `move_up`, `move_down`, `boost`, `brake`, `turbo`, `restart`, `pause`, `camera_look_x`, `camera_look_y`, `camera_recenter`, `aim_mode`, `special_weapon`, `weapon_next`, `stabilize`, `lock_target`.  
 
-**Turbo:** **RB + RT** (combo) = turbo / overdrive (máximo 40× / 480 u/s). RT sozinho não dispara turbo. A nave fica verde-amarelada `#9ACD32` no turbo; a câmera afasta até +6 m proporcionalmente à velocidade real (travada por `max_boost_lag`). Curva do gatilho turbo: `trigger_curve_turbo = 1.8`; limiar de ativação: `0.3`.  
+**Turbo:** **RB + RT** (combo) = turbo / overdrive (`turbo_max_multiplier = 60` no `main.tscn`; o padrão do script é 40). RT sozinho não dispara turbo. A nave fica verde-amarelada `#9ACD32` no turbo; a câmera afasta até +6 m proporcionalmente à velocidade real (travada por `max_boost_lag`). Curva do gatilho turbo: `trigger_curve_turbo = 1.8`; limiar de ativação: `0.3`.  
 
 **RS (analógico direito):** nudge de câmera no modo voo; mira (retículo) no modo arma (`aim_mode` export). Soltar = volta ao centro. **R3 / C** = recentraliza imediato.  
 
@@ -285,13 +294,13 @@ A câmera aplica um shader de pós-processamento (CompositorEffect) para estilo 
   - Tiers 4–8 (grande, enorme, gigante, colossal, monstro): resistem ao 1º impacto; nave sofre dano proporcional à energia
   - Monstro requer tiro carregado (charged) para sofrer dano; impacto comum não lasca
   - Documento completo: `memoria/relatorios/escala-impacto-8-tiers.md`
-- ✅ Turbo RB+RT: 40× / 480 u/s em rampa, decay 4 s, cooldown 5 s, cor `#9ACD32` e câmera até +6 m (travada por `max_boost_lag`)
+- ✅ Turbo RB+RT: até `turbo_max_multiplier` (60 no `main.tscn`, 40 por padrão) em rampa, decay 4 s, `turbo_cooldown` (3 s na cena), cor `#9ACD32` e câmera até +6 m (travada por `max_boost_lag`)
 - ✅ Deriva e rotação perpétuas sem arrasto; estilhaços com lifetime de 8 s (v1)
 - ✅ Colisão com varredura de segmento (sem tunelamento a 120 u/s)
 - ✅ Corte de motor + recuo real no eixo Z: nave e obstáculo se repelem em sentidos opostos
 - ✅ Ricochete reforçado: reflexão no normal com desvio lateral até 60 u/s, câmera/mira fixas
 - ✅ Colisão entre spawns com a mesma cadeia de regras (impulso, torque, desmembramento, fragmentação)
-- ✅ Spawns em grupos convergentes (30% dos corpos, 2–3 por grupo) para a cadeia acontecer na partida
+- ❌ Spawns em grupos convergentes: **recurso removido do código** (2026-12-13). Cada spawn é um corpo procedural único; os exports `cluster_*` e `obstacle_near_*` foram apagados.
 - ✅ Checkpoint com multiplicador (sem timer)
 - ✅ Timer removido: morte só por `collision_meter`
 - ✅ Morte + reinício automático em 1 s renovando o fluxo no limiar distante
@@ -386,12 +395,14 @@ Meteoros são **categoria separada** de asteroides: spawner próprio (`SpawnerMe
 
 ---
 
-## Cinturão de Asteroides — expectativa (em validação)
+## Cinturão de Asteroides — implementado no jogo principal
 
-> Status: em validação na cena isolada `scenes/gameplay/asteroid_test.tscn`. A forma de surgimento (lente vesica piscis alongada) ainda não foi aprovada.
+> Status (2026-12-13): integrado em `scenes/main.tscn` como nó `CinturaoFundo` (`asteroid_belt_layer.gd`). As cenas de teste e o teste `test/asteroid_belt_check.gd` foram removidos; a fonte de verdade agora é o nó da cena principal.
+> Medidas atuais: 2.074 u de largura (1,2× a grade), altura interpolada pela distância (30 u no horizonte → 1.000 u perto), `z_near = -800`, `z_far = -1740` (dentro do far plane de 1.800) e `instance_count = 2.200`. A lente vesica piscis continua desligada (`lens_enabled = false`).
+> **Custo:** 1 draw call. A deriva das pedras é feita no shader (antes 15.000 instâncias eram reescritas na CPU a cada frame).
 
 - **Surgimento:** nasce muito longe, no horizonte, como algo **minúsculo** (quase uma linha/pontos), em fade-in suave — nunca aparece de repente.
-- **Forma/abertura:** surge como uma **lente alongada (vesica piscis alongada)** no centro e vai se abrindo com a aproximação, até tomar a tela. Quando a nave está dentro do cinturão, a faixa cobre **1,2× a grade de movimento** (além da área de manobra).
+- **Forma/abertura:** surge como uma **lente alongada (vesica piscis alongada)** no centro e vai se abrindo com a aproximação, até tomar a tela. Quando a nave está dentro do cinturão, a faixa cobre **1,2× a grade de movimento** em largura (2074 u) e até **2000 u de altura** perto da nave (60 u no horizonte).
 - **Continuidade:** campo contínuo, sem cortes/interrupções. Profundidade 0 = infinito (o cinturão não termina).
 - **Densidade e escala:** longe começa ralo (pontos/grupos de pontos); ao avançar a densidade aumenta e os asteroides passam a ser desenhados por completo, com material, até preencher a grade. Asteroides **maiores no centro** e **menores nas bordas** (em ambos os eixos), com exceções aleatórias pouco frequentes.
 - **Perigo antes da entrada:** os asteroides que antecedem a entrada do cinturão não vêm de encontro à câmera — seguem a faixa.
@@ -533,8 +544,8 @@ O "cérebro" do jogo. Mantém a nave fixa (progress=0), faz o fluxo de obstácul
 ### `camera_follow.gd` — a câmera (terceira pessoa)
 Segue a nave com lag/FOV dinâmico. `view_distance=1800`. Lag por estado: boost +1.5 m, freio +1.0 m, turbo proporcional à velocidade real até +2.5 m (travado por `max_boost_lag=3.0`). Horizonte fixo (sem rotação com a nave). Frustum usado pelo cull de obstáculos/estilhaços. NFS banking: roll inercial oposto ao X (até 12°), pitch freio +1.5°/turbo -2°, aplicado após `look_at`. RS nudge/retículo com `aim_mode`.
 
-### `polyhedron_mesh.gd` — malhas procedurais
-Gera tetraedro, hexaedro (cubo) e octaedro via `SurfaceTool`. Cache de malhas por (forma, tamanho) e `random_shape(rng)` opcional para templates determinísticos. Usado para criar as partes dos obstáculos e estilhaços.
+### `asteroid_model.gd` — malhas procedurais
+Gera as malhas dos asteroides e dos perigos do cinturão (icosaedro deformado). Antes havia um `polyhedron_mesh.gd` com tetraedro/hexaedro/octaedro; o arquivo foi removido, e o nome antigo ficava nesta lista.
 
 ### `ship_tumble.gd` — rotação do casco (Hull)
 Controla a rotação visual do casco (não da nave/câmera). Idle spin (0,35 rad/s), Dzhanibekov, estabilizador RCS em 3 estágios, torque por impacto, banking visual do input (`max_bank_angle` export). Apenas o Hull gira; Ship e câmera ficam fixos. `disarm_drift()` chamado por L3/Z.

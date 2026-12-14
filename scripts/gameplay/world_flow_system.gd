@@ -9,34 +9,37 @@ func configure(p_controller: Node3D) -> void:
 	controller = p_controller
 
 
-func tick(delta: float, flow_step: float, flow_ship_z: float) -> void:
+func tick(delta: float, flow_step: float, flow_ship_z: float, obstacles: Array = []) -> void:
 	var c := controller
 	if c == null:
 		return
+	# Lista compartilhada com o controller quando disponível (evita nova query ao grupo).
+	if obstacles.is_empty():
+		obstacles = get_tree().get_nodes_in_group("obstacle")
 	# Fluxo: obstáculos descem na direção da nave.
-	for obs in get_tree().get_nodes_in_group("obstacle"):
-		if not c._is_valid_obstacle(obs):
+	for node in obstacles:
+		var obs := node as Obstacle
+		if obs == null or not c._is_valid_obstacle(obs):
 			continue
-		if "kind" in obs and str(obs.get("kind")) == "meteor":
+		if obs is Meteor:
 			continue
 		obs.global_position.z -= flow_step
-		if obs.has_method("update_emerge"):
-			obs.call("update_emerge", delta)
+		if obs.emerging:
+			obs.update_emerge(delta)
 		var dz: float = absf(obs.global_position.z - flow_ship_z)
 		var dormant: bool = dz > c.hibernation_distance
-		if bool(obs.get("hibernated")) != dormant:
-			obs.set("hibernated", dormant)
+		if obs.hibernated != dormant:
+			obs.hibernated = dormant
 			obs.set_process(not dormant)
 			if VoidraLog.is_enabled(VoidraLog.LEVEL_TRACE, "SPAWN"):
 				VoidraLog.trace("SPAWN", "hibernation_toggled", {
 					"id": obs.get_instance_id(), "distance": snappedf(dz, 0.01),
 					"hibernated": dormant, "sector": c._sector_index
 				})
-		if obs.has_method("update_lod"):
-			obs.call("update_lod", dz)
+		obs.update_lod(dz)
 
 
-func sweep_ship_collisions(delta: float, flow_step: float) -> void:
+func sweep_ship_collisions(delta: float, flow_step: float, obstacles: Array = []) -> void:
 	var c := controller
 	if c == null:
 		return
@@ -47,11 +50,13 @@ func sweep_ship_collisions(delta: float, flow_step: float) -> void:
 		c._refresh_obstacle_lethality(ship_pos)
 	var prev_pos: Vector3 = c._prev_ship_pos - Vector3(0.0, 0.0, flow_step)
 	var sweep_end: Vector3 = ship_pos
-	var obstacles: Array = get_tree().get_nodes_in_group("obstacle")
-	for obs in obstacles:
-		if not c._is_valid_obstacle(obs):
+	if obstacles.is_empty():
+		obstacles = get_tree().get_nodes_in_group("obstacle")
+	for node in obstacles:
+		var obs := node as Obstacle
+		if obs == null or not c._is_valid_obstacle(obs):
 			continue
-		if "lethal" in obs and not obs.lethal:
+		if not obs.lethal:
 			continue
 		var obs_radius: float = obs.radius if "radius" in obs else 0.6
 		var obs_pos: Vector3 = obs.global_position

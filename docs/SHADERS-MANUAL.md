@@ -69,7 +69,8 @@
 - **Arquivo:** `res://shaders/belt_asteroid.gdshader`
 - **Tipo:** `shader_type spatial` (cull_back, lambert, schlick_ggx, opaque)
 - **Material:** `res://materials/belt_asteroid_material.tres`
-- **Uso:** `scripts/gameplay/asteroid_belt_layer.gd` (cinturão de fundo em MultiMesh, 1 draw call). O script seta parâmetros em runtime (fade_end, fade_near/band, fade_far_band, detail_distance, fade_color, tumble etc.).
+- **Uso:** `scripts/gameplay/asteroid_belt_layer.gd` (cinturão de fundo em MultiMesh, 1 draw call). O script seta parâmetros em runtime (fade_end, fade_near/band, fade_far_band, detail_distance, fade_color, tumble, drift etc.).
+- **Deriva no GPU:** `drift_x_amp`/`drift_y_amp` movem as pedras no vertex shader usando `TIME` + `INSTANCE_CUSTOM` (fase e ritmo por instância). Assim nenhuma transformação de instância é reescrita por frame.
 - **Efeito:** albedo (cor ou textura) + rim + emissão opcional; rotação (tumble) por instância no shader; fade por distância (perto/longe) e dissolução na cor de fundo; detalhamento reduz com a distância; lente/vesica (máscara lateral por distância) para moldar o campo; suporta curva global (`belt_curve_*`).
 
 ### Uniforms
@@ -94,6 +95,8 @@
 | `fade_far_band` | float 0..2000 | 400.0 | Faixa de surgimento no horizonte |
 | `fade_color` | vec4 (color) | (0,0,0,1) | Cor para onde dissolve (usar cor do fundo) |
 | `detail_distance` | float 100..4000 | 900.0 | Distância até ficar “completo” (longe simplifica) |
+| `drift_x_amp` | float | 0.0 | Deriva lateral por instância, no GPU (amplitude em u) |
+| `drift_y_amp` | float | 0.0 | Deriva vertical por instância, no GPU (amplitude em u) |
 | `lens_enabled` | bool | true | Ativa máscara de lente/vesica |
 | `lens_center_y` | float | 0.0 | Centro Y da lente |
 | `lens_r_min` | float 5..500 | 45.0 | Raio mínimo da lente |

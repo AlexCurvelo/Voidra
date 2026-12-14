@@ -1,5 +1,7 @@
 # Diretrizes do Projeto
 
+Decisões arquiteturais/de escopo seguem o Funil C1–C4 (AGENTS global) + seção "Funil de Decisão" da skill devgame.
+
 ## 项目信息
 - Godot 4.7
 - gl_compatibility

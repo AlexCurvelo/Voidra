@@ -47,10 +47,15 @@ func _draw() -> void:
 
 	var ship = ctrl.get_node_or_null("Ship")
 	var ship_pos: Vector3 = ship.global_position if ship else Vector3.ZERO
-	for obs in ctrl.get_tree().get_nodes_in_group("obstacle"):
-		if not is_instance_valid(obs) or not (obs is Node3D):
+	# Reusa a lista que o controller já montou neste frame (sem nova consulta ao grupo).
+	var obstacles: Array = ctrl.frame_obstacles() if ctrl.has_method("frame_obstacles") \
+		else ctrl.get_tree().get_nodes_in_group("obstacle")
+	var has_proximity: bool = ctrl.has_method("lethal_proximity")
+	for node in obstacles:
+		var obs := node as Obstacle
+		if obs == null:
 			continue
-		if "kind" in obs and str(obs.get("kind")) == "meteor":
+		if obs is Meteor:
 			continue
 		var rel: Vector3 = obs.global_position - ship_pos
 		# Asteroides que já passaram pela nave (atrás) desaparecem do radar
@@ -68,16 +73,13 @@ func _draw() -> void:
 		if dist > radius - 3.0:
 			continue
 		var f: float = 0.0
-		if ctrl.has_method("lethal_proximity"):
+		if has_proximity:
 			f = float(ctrl.lethal_proximity(obs.global_position))
-		elif bool(obs.get("lethal")):
+		elif obs.lethal:
 			f = 1.0
 		var c := Color(0.2, 0.45, 1.0, 0.9).lerp(Color(1.0, 0.25, 0.2, 0.95), clampf(f, 0.0, 1.0))
 		# Ponto proporcional ao tamanho do asteroide (raio de colisão), cheio.
-		var asteroid_radius: float = 0.6
-		if "radius" in obs:
-			asteroid_radius = float(obs.get("radius"))
-		var rdot: float = clampf(asteroid_radius * 1.6, 2.0, 9.0)
+		var rdot: float = clampf(obs.radius * 1.6, 2.0, 9.0)
 		draw_circle(p, rdot, c)
 
 	# Ship: triangle at the center, pointing up (-Z is forward).

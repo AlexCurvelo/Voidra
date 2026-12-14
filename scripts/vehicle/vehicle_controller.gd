@@ -16,13 +16,13 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 
 @export_group("Modo Cruzeiro")
 ## Velocidade normal (cruzeiro).
-@export var speed: float = 12.0
+@export var speed: float = 75.0
 ## Potência no cruzeiro.
 @export var cruise_power: float = 1.0  # potência ao soltar Shift/Ctrl
 
 @export_group("Modo Boost")
 ## Quanto o boost aumenta a velocidade (multiplicador).
-@export var boost_speed_ratio: float = 10.0  # Shift → até 10× cruzeiro (120 u/s)
+@export var boost_speed_ratio: float = 2.0  # Shift → até 2× cruzeiro (150 u/s)
 ## Tempo para acelerar até a velocidade alvo.
 @export var accel_time: float = 1.2  # s até ~95% da velocidade alvo (Shift/recuperação)
 ## Rapidez da resposta de potência.
@@ -34,9 +34,9 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 ## Duração mínima do turbo ao ativar.
 @export var turbo_min_duration: float = 3.0    # duração mínima da primeira ativação (3 s)
 ## Multiplicador do turbo sozinho (RT). RB+RT usa o máximo (overdrive).
-@export var turbo_solo_multiplier: float = 20.0  # turbo sozinho (RT) → até 20x
+@export var turbo_solo_multiplier: float = 4.0  # turbo sozinho (RT) → até 4× cruzeiro (300 u/s)
 ## Multiplicador máximo do turbo em combo (RB + RT / overdrive).
-@export var turbo_max_multiplier: float = 40.0  # teto do combo RB+RT (40x → 480 u/s)
+@export var turbo_max_multiplier: float = 4.0  # teto do combo RB+RT (4x → 300 u/s)
 ## Tempo de recarga do turbo.
 @export var turbo_cooldown: float = 5.0        # tempo de recarga após o turbo terminar
 ## Tempo para desacelerar ao sair do turbo.
@@ -125,15 +125,6 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 @export var obstacle_part_size_mean: float = 0.55
 ## Variação de tamanho entre partes do obstáculo.
 @export var obstacle_part_size_spread: float = 0.25
-## Deriva inicial leve (sem arrasto): dá movimento relativo às colisões entre spawns.
-## Fração dos spawns que nasce em grupo convergente (colisões entre obstáculos).
-@export var cluster_chance: float = 0.0  # aglomerado removido: uma peca procedural unica por spawn
-## Mínimo de obstáculos por grupo.
-@export var cluster_size_min: int = 2
-## Máximo de obstáculos por grupo.
-@export var cluster_size_max: int = 3
-## Velocidade com que obstáculos do grupo se aproximam.
-@export var cluster_closing_speed: float = 2.5
 ## Horizonte = distância fixa + (tempo de antecedência × velocidade).
 ## A 120 u/s: 1100 + 4 s × 120 = 1580 u; no cruzeiro (12 u/s): 1148 u.
 ## Tudo abaixo do far plane de 1800 u (câmera) para nascer na escuridão.
@@ -142,20 +133,6 @@ const IMPACT_FLASH_POOL_CAPACITY := 24
 @export var obstacle_spawn_min_ahead: float = 750.0
 ## Quanto tempo de estrada à frente fica ativo.
 @export var spawn_horizon_seconds: float = 4.0
-## Faixa visível: uma fração dos corpos nasce perto o bastante para ser vista
-## e chegar em segundos no cruzeiro. Antes tudo nascia a ~1100 u, onde uma
-## peça de 1,5 u de raio ocupava < 1 pixel e o asteroide parecia inexistir.
-@export var obstacle_spawn_near: float = 110.0
-## Fração de obstáculos que nascem mais perto.
-@export var obstacle_near_fraction: float = 0.12
-## Cota de corpos na faixa visível. Sem ela, os próximos chegam e são cullados
-## em ~15 s enquanto os distantes levam ~90 s: o campo esvazia com o tempo.
-## Corpos visíveis são preferencialmente médio/grande: um micro de 1,5 u de
-## raio a 110 u ocupa ~5 px; um médio ocupa dezenas de px. A distribuição
-## original continua valendo no horizonte distante.
-@export var obstacle_near_min_tier: int = 2
-## Chance de obstáculos próximos serem menores.
-@export var obstacle_near_tier_bias: float = 0.70
 ## Faixa larga atrás do limiar: evita uma parede de obstáculos no mesmo Z.
 @export var spawn_z_band: float = 120.0
 ## Tempo de surgimento suave (escala + alpha de 0 até o valor final).
@@ -325,6 +302,8 @@ var _repeat_y: float = 0.0  # contador de repetição ao segurar W/S
 var _collision_meter: float = 0.0
 var _collision_recovery_timer: float = 0.0
 var _had_collision_this_frame: bool = false
+## Lista de obstáculos do frame atual (uma consulta ao grupo por frame, não seis).
+var _obstacles_frame: Array = []
 var _collision_cooldowns: Dictionary = {}  # instance id -> segundos restantes
 var _obstacle_pool: Array[Node3D] = []  # pool de obstáculos reutilizáveis
 var _debris_pool: Array[MeshInstance3D] = []
@@ -399,6 +378,7 @@ var _hud = null
 @export var render_scale_smooth: float = 3.0
 
 func _ready() -> void:
+	_obstacles_frame = get_tree().get_nodes_in_group("obstacle")
 	loop = false
 	_mat_lethal = _make_obstacle_material(true)
 	_mat_decor = _make_obstacle_material(false)
@@ -561,6 +541,11 @@ func attach_to_scene(node: Node, fallback_parent: Node = null) -> Node:
 
 
 ## Acessores usados pelo SpawnerMeteoros (sem expor variáveis privadas).
+## Lista de obstáculos do frame atual (cache). Quem desenha/decide pode reusar
+## em vez de consultar o grupo de novo.
+func frame_obstacles() -> Array:
+	return _obstacles_frame
+
 func ship_position() -> Vector3:
 	return _ship.global_position if _ship else Vector3.ZERO
 
@@ -941,11 +926,11 @@ func _set_obstacle_lethal(obs: Node3D, lethal: bool) -> bool:
 
 func _refresh_obstacle_lethality(ship_pos: Vector3) -> Dictionary:
 	if _lethal_perimeter_system and _lethal_perimeter_system.has_method("refresh_obstacle_lethality"):
-		return _lethal_perimeter_system.call("refresh_obstacle_lethality", ship_pos)
+		return _lethal_perimeter_system.call("refresh_obstacle_lethality", ship_pos, _obstacles_frame)
 	var changed := 0
 	var lethal_count := 0
 	var fake_count := 0
-	for obs in get_tree().get_nodes_in_group("obstacle"):
+	for obs in _obstacles_frame:
 		if not _is_valid_obstacle(obs):
 			continue
 		if "kind" in obs and str(obs.get("kind")) == "meteor":
@@ -1090,11 +1075,18 @@ func _process(delta: float) -> void:
 	if adaptive_render_scale_enabled:
 		var _vp: Viewport = get_viewport()
 		if _vp != null:
-			var _spd: float = _flight_speed if _flight_speed != null else 0.0
-			var _t: float = clampf(_spd / maxf(render_scale_speed_reference, 0.001), 0.0, 1.0)
-			var _target_scale: float = lerpf(render_scale_max, render_scale_min, _t)
-			var _cur: float = _vp.scaling_3d_scale if _vp.scaling_3d_scale > 0.0 else render_scale_max
-			_vp.scaling_3d_scale = lerpf(_cur, _target_scale, clampf(delta * render_scale_smooth, 0.0, 1.0))
+			# Degraus com histerese: mudar a escala todo frame força realocação do
+			# viewport. Só troca quando a diferença passa da banda de 0.06.
+			var _t: float = clampf(_flight_speed / maxf(render_scale_speed_reference, 0.001), 0.0, 1.0)
+			var _target_scale: float = render_scale_max
+			if _t >= 0.75:
+				_target_scale = render_scale_min
+			elif _t >= 0.45:
+				_target_scale = lerpf(render_scale_max, render_scale_min, 0.66)
+			elif _t >= 0.2:
+				_target_scale = lerpf(render_scale_max, render_scale_min, 0.33)
+			if absf(_vp.scaling_3d_scale - _target_scale) > 0.06:
+				_vp.scaling_3d_scale = _target_scale
 
 	if _restart_pending:
 		_restart_timer -= delta
@@ -1109,6 +1101,8 @@ func _process(delta: float) -> void:
 	if not _alive:
 		return
 	_had_collision_this_frame = false
+	# Uma consulta ao grupo por frame. Antes eram ~6 (perf, fluxo, colisão, letal).
+	_obstacles_frame = get_tree().get_nodes_in_group("obstacle")
 	if _collision_system and _collision_system.has_method("tick_cooldowns"):
 		_collision_system.call("tick_cooldowns", delta)
 	_update_lane_spacing()
@@ -1126,7 +1120,7 @@ func _process(delta: float) -> void:
 	_perf_report_timer += delta
 	if _perf_report_timer >= PERF_REPORT_INTERVAL:
 		_perf_report_timer = 0.0
-		var obs_count := get_tree().get_nodes_in_group("obstacle").size()
+		var obs_count := _obstacles_frame.size()
 		var debris_count := get_tree().get_nodes_in_group("debris").size()
 		var flash_count := get_tree().get_nodes_in_group("impact_flash").size()
 		var meteor_count := 0
@@ -1136,7 +1130,7 @@ func _process(delta: float) -> void:
 			meteor_count = (_meteor_spawner.get("_active") as Array).size()
 		var lethal_count := 0
 		var fake_count := 0
-		for obs in get_tree().get_nodes_in_group("obstacle"):
+		for obs in _obstacles_frame:
 			if not is_instance_valid(obs):
 				continue
 			if "kind" in obs and str(obs.get("kind")) == "meteor":
@@ -1216,9 +1210,9 @@ func _process(delta: float) -> void:
 	var flow_step := _flight_speed * delta
 	var flow_ship_z := _ship.global_position.z if _ship else 0.0
 	if _world_flow_system and _world_flow_system.has_method("tick"):
-		_world_flow_system.call("tick", delta, flow_step, flow_ship_z)
+		_world_flow_system.call("tick", delta, flow_step, flow_ship_z, _obstacles_frame)
 	else:
-		for obs in get_tree().get_nodes_in_group("obstacle"):
+		for obs in _obstacles_frame:
 			if not _is_valid_obstacle(obs):
 				continue
 			if "kind" in obs and str(obs.get("kind")) == "meteor":
@@ -1239,7 +1233,7 @@ func _process(delta: float) -> void:
 
 	# Collision detection com varredura de segmento (swept sphere).
 	if _world_flow_system and _world_flow_system.has_method("sweep_ship_collisions"):
-		_world_flow_system.call("sweep_ship_collisions", delta, flow_step)
+		_world_flow_system.call("sweep_ship_collisions", delta, flow_step, _obstacles_frame)
 	else:
 		var ship_pos := _ship.global_position if _ship else Vector3.ZERO
 		_lethal_refresh_timer += delta
@@ -1247,8 +1241,7 @@ func _process(delta: float) -> void:
 			_lethal_refresh_timer = 0.0
 			_refresh_obstacle_lethality(ship_pos)
 		var prev_pos := _prev_ship_pos - Vector3(0.0, 0.0, flow_step)
-		var obstacles_s := get_tree().get_nodes_in_group("obstacle")
-		for obs in obstacles_s:
+		for obs in _obstacles_frame:
 			if not _is_valid_obstacle(obs):
 				continue
 			if "lethal" in obs and not obs.lethal:
@@ -1266,7 +1259,6 @@ func _process(delta: float) -> void:
 				break
 	if not _alive:
 		return
-	var obstacles := get_tree().get_nodes_in_group("obstacle")
 
 	# Recovery: every 3s without collision recover 2 of collision meter.
 	_update_collision_recovery(delta)
@@ -1278,7 +1270,7 @@ func _process(delta: float) -> void:
 
 	# Obstáculos também colidem entre si pela mesma cadeia de regras.
 	if obstacle_collision_enabled:
-		_resolve_obstacle_collisions(obstacles)
+		_resolve_obstacle_collisions(_obstacles_frame)
 
 	# Movimento lateral/vertical: input de faixa, stun, mola e offset.
 	if _movement_system and _movement_system.has_method("tick"):
@@ -1309,7 +1301,7 @@ func _process(delta: float) -> void:
 			"target_power": snappedf(_target_power, 0.01),
 			"speed_ratio": snappedf(_speed_ratio, 0.01),
 			"steer": Vector2(_flight.steer_axes().x, _flight.steer_axes().y) if _flight else Vector2.ZERO,
-			"multiplier": _multiplier, "obstacles": obstacles.size()
+			"multiplier": _multiplier, "obstacles": _obstacles_frame.size()
 		})
 
 func _log_lane_input(action: String) -> void:

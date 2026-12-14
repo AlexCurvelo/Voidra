@@ -129,3 +129,4 @@ func update_high_score() -> void:
 		cfg.set_value("score", "best", c._high_score)
 		cfg.save("user://voidra_highscore.cfg")
 		Globals.high_score = c._high_score
+		VoidraLog.info("RUN", "high_score_updated", {"high_score": c._high_score})

@@ -15,10 +15,6 @@ const SOURCE_STEERING := 1
 @export var initial_power: float = 1.0
 ## Velocidade mínima como proporção do cruzeiro.
 @export var min_speed_ratio: float = 0.35
-## Força da “mola” que puxa a nave para a faixa.
-@export var lane_spring: float = 180.0
-## Amortecimento do movimento lateral (menos balanço).
-@export var lane_damping: float = 16.0
 
 @onready var engine: AircraftModule_Engine = %FlightEngine as AircraftModule_Engine
 @onready var steering: AircraftModule_Steering = %FlightSteering as AircraftModule_Steering

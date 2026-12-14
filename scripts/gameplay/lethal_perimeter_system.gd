@@ -53,8 +53,8 @@ func desired_obstacle_lethal(obs: Node3D, ship_pos: Vector3) -> bool:
 	var c := controller
 	if c == null or not c._is_valid_obstacle(obs):
 		return false
-	if "kind" in obs and str(obs.get("kind")) == "meteor":
-		return bool(obs.get("lethal"))
+	if obs is Meteor:
+		return (obs as Obstacle).lethal
 	if not c.lethal_perimeter_enabled:
 		return is_obstacle_in_lethal_volume(obs.global_position, ship_pos)
 	var center: Vector3 = lethal_center(ship_pos)
@@ -70,9 +70,11 @@ func set_obstacle_lethal(obs: Node3D, lethal: bool) -> bool:
 	var c := controller
 	if c == null or not c._is_valid_obstacle(obs):
 		return false
-	if "kind" in obs and str(obs.get("kind")) == "meteor":
+	if obs is Meteor:
 		return false
-	var current: bool = bool(obs.get("lethal"))
+	if not (obs is Obstacle):
+		return false
+	var current: bool = (obs as Obstacle).lethal
 	if current == lethal:
 		return false
 	if obs.has_method("set_lethal_state"):
@@ -85,22 +87,25 @@ func set_obstacle_lethal(obs: Node3D, lethal: bool) -> bool:
 	return true
 
 
-func refresh_obstacle_lethality(ship_pos: Vector3) -> Dictionary:
+func refresh_obstacle_lethality(ship_pos: Vector3, obstacles: Array = []) -> Dictionary:
 	var c := controller
 	if c == null:
 		return {"changed": 0, "lethal": 0, "fake": 0}
 	var changed: int = 0
 	var lethal_count: int = 0
 	var fake_count: int = 0
-	for obs in get_tree().get_nodes_in_group("obstacle"):
-		if not c._is_valid_obstacle(obs):
+	if obstacles.is_empty():
+		obstacles = get_tree().get_nodes_in_group("obstacle")
+	for node in obstacles:
+		var obs := node as Obstacle
+		if obs == null or not c._is_valid_obstacle(obs):
 			continue
-		if "kind" in obs and str(obs.get("kind")) == "meteor":
+		if obs is Meteor:
 			continue
 		var desired: bool = desired_obstacle_lethal(obs, ship_pos)
 		if set_obstacle_lethal(obs, desired):
 			changed += 1
-		if bool(obs.get("lethal")):
+		if obs.lethal:
 			lethal_count += 1
 		else:
 			fake_count += 1

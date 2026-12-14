@@ -1,6 +1,7 @@
 # Skills do projeto — índice
 
 > Limite: **4 skills ativas** (compactado em 2026-12-04; redundâncias eliminadas).
+> **Atualizado 2026-12-13:** as regras de asteroides do Voidra (cinturão, hazards, movimento, colisão) foram coladas na seção "Asteroides do Voidra" do corpo da `devgame`. Nenhuma skill nova foi criada; segue com 4 ativas.
 > Toda skill externa precisa de origem, commit e licença registrados aqui.
 >
 > **Compactação 2026-12-04:** 10 skills ativas reduzidas a 4 por fusão de gatilhos redundantes. As skills fundidas
@@ -16,7 +17,7 @@
 | ID | Escopo | Status | Origem / licença | Dispara quando |
 |---|---|---|---|---|
 | `ia-local` | global | ativa | própria | modelo local, KoboldCpp, VRAM, tok/s, escolha local×nuvem, simplicidade (absorve `vibecoding-hibrido` e `otimizacao-por-simplicidade`) |
-| `devgame` | projeto | ativa | própria | Godot, Blender, cena, playtest, mecânica, game feel, dano, spawn (absorve `game-designer-mode`) |
+| `devgame` | projeto | ativa | própria | Godot, Blender, cena, playtest, mecânica, game feel, dano, spawn, asteroides/cinturão/hazard do Voidra (absorve `game-designer-mode` e a seção Asteroides do Voidra) |
 | `memoria-projeto` | projeto | ativa | própria | registrar decisão, consolidar memória |
 | `blender-3d` | global | ativa | própria | modelagem 3D, cena, material, render, asset, bpy, exportação, QA (absorve `blender-core`, `blender-export-pipelines`, `blender-asset-qa`) |
 

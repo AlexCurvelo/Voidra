@@ -50,19 +50,22 @@ var _emerge_base_alpha: float = 1.0
 var _emerge_base_emission: float = 1.0
 
 func _enter_tree() -> void:
-	VoidraLog.debug("OBSTACLE", "obstacle_entered_tree", {
+	# TRACE: perigos reciclam muito e o dicionário+JSON custava em cada respawn.
+	if not VoidraLog.is_enabled(VoidraLog.LEVEL_TRACE, "OBSTACLE"):
+		return
+	VoidraLog.trace("OBSTACLE", "obstacle_entered_tree", {
 		"id": get_instance_id(), "position": global_position,
 		"mass": mass, "radius": radius, "lethal": lethal,
 		"grid_lane": [grid_lane.x, grid_lane.y]
 	})
 
 func _exit_tree() -> void:
-	var log_node := get_node_or_null("/root/VoidraLog")
-	if log_node:
-		log_node.debug("OBSTACLE", "obstacle_exited_tree", {
-			"id": get_instance_id(), "position": global_position,
-			"velocity": velocity
-		})
+	if not VoidraLog.is_enabled(VoidraLog.LEVEL_TRACE, "OBSTACLE"):
+		return
+	VoidraLog.trace("OBSTACLE", "obstacle_exited_tree", {
+		"id": get_instance_id(), "position": global_position,
+		"velocity": velocity
+	})
 
 ## Corpos compostos têm mais inércia: giram mais devagar.
 func rebuild_tumble() -> void:
@@ -170,13 +173,21 @@ func set_lethal_state(is_lethal: bool, mat_lethal: Material, mat_decor: Material
 		return
 	material_override = target_mat
 
+## LOD barato e honesto: longe o corpo continua visível (é o cenário), mas
+## deixa de projetar sombra. Antes esta função só reafirmava `visible = true`
+## e não economizava nada.
 func update_lod(distance: float) -> void:
 	var simple := distance > maxf(lod_distance, 0.0)
 	var level: int = 0 if simple else 1
 	if level == lod_level:
 		return
 	lod_level = level
-	visible = true
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if simple \
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if VoidraLog.is_enabled(VoidraLog.LEVEL_TRACE, "SPAWN"):
+		VoidraLog.trace("SPAWN", "obstacle_lod_changed", {
+			"id": get_instance_id(), "distance": snappedf(distance, 0.1), "level": level
+		})
 
 func _process(delta: float) -> void:
 	if _shrinking:

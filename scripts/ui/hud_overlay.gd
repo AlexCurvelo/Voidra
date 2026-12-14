@@ -34,6 +34,8 @@ var _prev_speed := 0.0
 var _maneuvers: Array[String] = []
 var _flash := 0.0
 var _last_meter := 0.0
+## Minimapa redesenhado a ~12 Hz (era 60 Hz, com varredura de todos os obstáculos).
+var _minimap_timer: float = 0.0
 var _hit_flash: ColorRect = null
 
 
@@ -153,7 +155,10 @@ func _process(delta: float) -> void:
 
 	_status_lbl.visible = not alive
 	_status_lbl.text = "REINICIANDO"
-	_minimap.queue_redraw()
+	_minimap_timer += delta
+	if _minimap_timer >= 0.08:
+		_minimap_timer = 0.0
+		_minimap.queue_redraw()
 
 
 func _update_aim_reticle() -> void:

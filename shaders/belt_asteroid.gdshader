@@ -7,6 +7,8 @@ global uniform float belt_curve_x = 0.0;
 global uniform float belt_curve_start = 40.0;
 
 uniform vec4 albedo : source_color = vec4(0.42, 0.42, 0.45, 1.0);
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool use_texture = false;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float rim_strength : hint_range(0.0, 2.0) = 0.18;
@@ -24,6 +26,10 @@ uniform float fade_far_band : hint_range(0.0, 2000.0) = 400.0;
 uniform vec4 fade_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 // LOD: longe = ponto pequeno; perto = asteroide completo com material.
 uniform float detail_distance : hint_range(100.0, 4000.0) = 900.0;
+// Deriva decorativa calculada no GPU: amplitude em unidades de mundo.
+// Antes cada pedra era reescrita na CPU a cada frame (custo alto com 15k instâncias).
+uniform float drift_x_amp = 0.0;
+uniform float drift_y_amp = 0.0;
 // Máscara em vesica piscis alongada (lente): minúscula longe, abre até a grade perto.
 uniform bool lens_enabled = true;
 uniform float lens_center_y = 0.0;
@@ -76,6 +82,14 @@ void vertex() {
 	v *= point_scale;
 
 	vec4 vp = MODELVIEW_MATRIX * vec4(v, 1.0);
+	// Deriva no GPU: oscilação lenta por instância (fase e ritmo vêm do INSTANCE_CUSTOM).
+	if (abs(drift_x_amp) + abs(drift_y_amp) > 0.001) {
+		vec4 ic = INSTANCE_CUSTOM;
+		float ph = ic.x * 6.2831853;
+		float dy = sin(TIME * (0.11 + ic.y * 0.07) + ph) * drift_y_amp;
+		float dx = sin(TIME * (0.07 + ic.z * 0.05) + ph * 1.7) * drift_x_amp;
+		vp.xyz += (VIEW_MATRIX * vec4(dx, dy, 0.0, 0.0)).xyz;
+	}
 	float dz = max(-vp.z - belt_curve_start, 0.0);
 	// Curva quadrática horizontal: visual apenas, sem alterar física.
 	vp.x += dz * dz * belt_curve_x;
@@ -116,8 +130,12 @@ void fragment() {
 	}
 	// Longe: ponto simples e mais claro. Perto: material completo do asteroide.
 	float detail = smoothstep(0.0, 0.45, v_detail);
-	vec3 cor_longe = mix(fade_color.rgb, albedo.rgb, 0.65);
-	ALBEDO = mix(mix(fade_color.rgb, cor_longe, vis), albedo.rgb, detail);
+	vec3 base_col = albedo.rgb;
+	if (use_texture) {
+		base_col = texture(albedo_texture, UV).rgb;
+	}
+	vec3 cor_longe = mix(fade_color.rgb, base_col, 0.65);
+	ALBEDO = mix(mix(fade_color.rgb, cor_longe, vis), base_col, detail);
 	ROUGHNESS = mix(1.0, roughness, detail);
 	METALLIC = metallic * detail;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);

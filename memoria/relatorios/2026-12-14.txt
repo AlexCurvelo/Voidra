@@ -1,0 +1,16 @@
+# Relatório de memória — 2026-12-14 10:23
+
+| Arquivo | Linhas | Bytes | Limite |
+|---|---|---|---|
+| AGENTS.md | 1318 | 140555 | 100 |
+| MEMORIA-PROJETO.md | 132 | 33290 | 200 |
+
+## Diários
+- 2026-11-27.md (17 linhas)
+- 2026-12-04.md (23 linhas)
+- 2026-12-13.md (4 linhas)
+
+Status: AÇÃO NECESSÁRIA
+- AGENTS.md com 1318 linhas (limite 100)
+
+Rode: /memoria consolidar

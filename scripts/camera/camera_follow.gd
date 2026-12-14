@@ -83,8 +83,6 @@ const TRACK_FORWARD := Vector3(0.0, 0.0, 1.0)
 @export_group("Balanço Lateral")
 ## Rapidez com que o balanço volta ao centro (1/s).
 @export var sway_return: float = 3.0
-## Usa a velocidade real da nave para o balanço (mais natural).
-@export var sway_use_velocity: bool = true
 ## Deslocamento lateral no sentido oposto ao movimento (u).
 ## 0 = desligado (MVP: mantém horizonte estável para leitura em 0.5s).
 @export var opposite_input_sway: float = 0.0
@@ -121,8 +119,6 @@ const TRACK_FORWARD := Vector3(0.0, 0.0, 1.0)
 @export_group("Impacto e Feedback")
 ## Rapidez com que o tremor de impacto some (1/s).
 @export var shake_decay: float = 6.0
-## Intensidade do tremor por dano (0.0 a 1.0).
-@export var shake_damage_magnitude: float = 1.0
 
 @export_group("Olhar Câmera (Analógico Direito)")
 ## Zona morta do analógico direito para olhar a câmera (0..1).
@@ -141,6 +137,8 @@ const TRACK_FORWARD := Vector3(0.0, 0.0, 1.0)
 @export var aim_mode: bool = false
 
 var _ship: Node3D = null
+## Casco da nave (cache: era buscado por nome e convertido em Dicionário a cada frame).
+var _hull: Node = null
 var _vehicle: Node = null
 var _has_vehicle_state: bool = false
 var _z_lag: float = 0.0
@@ -217,6 +215,7 @@ func configure_from_vehicle(vehicle: Node, ship: Node3D = null) -> void:
 	_vehicle = vehicle
 	if ship != null:
 		_ship = ship
+	_hull = null
 	# O Follower expõe _boosting/_braking/_stun_timer (variáveis do controller).
 	_has_vehicle_state = _vehicle != null and _vehicle.get("_boosting") != null
 
@@ -271,13 +270,14 @@ func _process(delta: float) -> void:
 	var stun_value: Variant = _vehicle.get("_stun_timer") if _has_vehicle_state else null
 	var stunned := stun_value != null and float(stun_value) > 0.0
 	var turbo_active := _has_vehicle_state and bool(_vehicle.get("_turbo_active"))
-	# Deriva (drift): lida do estado de tombamento do casco (Hull).
+	# Deriva (drift): lê a propriedade do casco (Hull) — sem Dicionário por frame.
 	var drift_factor := 0.0
-	if _ship:
-		var hull := _ship.get_node_or_null("Hull")
-		if hull and hull.has_method("get_tumble_state"):
-			var ts: Dictionary = hull.call("get_tumble_state")
-			drift_factor = float(ts.get("drift", 0.0))
+	if (_hull == null or not is_instance_valid(_hull)) and _ship != null:
+		_hull = _ship.get_node_or_null("Hull")
+	if _hull != null and is_instance_valid(_hull) and "current_drift_factor" in _hull:
+		var drift_value: Variant = _hull.get("current_drift_factor")
+		if drift_value != null:
+			drift_factor = float(drift_value)
 
 	var ship_pos := _ship.global_position
 

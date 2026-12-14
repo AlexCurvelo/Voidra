@@ -11,27 +11,11 @@ var controller: Node3D = null
 @export var control_recovery_time: float = 0.4
 ## Autoridade lateral mínima no início da recuperação (menor = mais suave).
 @export var recovery_input_scale_min: float = 0.45
-## Força da mola no início da recuperação (1.0 = não perde força; menor = a
-## nave fica "pesada" por um instante e depois volta ao normal).
-@export var recovery_spring_scale_min: float = 0.6
 # Manobra: escala com a velocidade da frente, com teto para nao ficar descontrolado no turbo.
 ## Velocidade mínima de manobra (proporção do cruzeiro).
 @export var maneuver_speed_min_ratio: float = 0.5
 ## Velocidade máxima de manobra (proporção do cruzeiro).
 @export var maneuver_speed_max_ratio: float = 2.0
-
-@export_group("Atrito lateral por modo")
-## Quanto do atrito entra no amortecedor (0 = nada; 1 = atrito × amortecedor).
-## Valores altos demais deixam a nave "arrastando" até a faixa em vez de travar nela.
-@export var friction_damping_share: float = 0.5
-## Atrito lateral no cruzeiro (maior = menos derrapagem).
-@export var lateral_friction_cruise: float = 3.5
-## Atrito lateral no boost (maior = menos derrapagem).
-@export var lateral_friction_boost: float = 2.5
-## Atrito lateral no turbo (maior = menos derrapagem).
-@export var lateral_friction_turbo: float = 2.0
-## Atrito lateral no freio (maior = menos derrapagem).
-@export var lateral_friction_brake: float = 4.5
 
 @export_group("Zona Morta (Stick)")
 ## Zona morta interna: comandos abaixo disso viram zero (10%).
@@ -40,16 +24,6 @@ var controller: Node3D = null
 @export var outer_deadzone: float = 0.05
 ## Zona morta axial: ignora eixos com magnitude mínima (8%).
 @export var axial_deadzone: float = 0.05
-
-@export_group("Controle de direção por modo")
-## Sensibilidade da direção (esquerda/direita e cima/baixo) no cruzeiro.
-@export var steer_gain_cruise: float = 1.3
-## Sensibilidade da direção no boost (menor = mais contido).
-@export var steer_gain_boost: float = 1.1
-## Sensibilidade da direção no turbo (menor = mais contido).
-@export var steer_gain_turbo: float = 1.0
-## Sensibilidade da direção no freio.
-@export var steer_gain_brake: float = 1.3
 
 @export_group("Movimento contínuo (segurar direção)")
 ## Multiplicador da velocidade ao segurar direção (1.0 = mesmo ritmo do avanço).
@@ -67,10 +41,21 @@ var controller: Node3D = null
 
 var _recovery_timer: float = 0.0
 var _was_stunned: bool = false
+## Casco da nave (cache: era buscado por nome a cada tick).
+var _hull: Node = null
 
 
 func configure(p_controller: Node3D) -> void:
 	controller = p_controller
+	_hull = null
+
+
+func _casco() -> Node:
+	## Busca o casco uma vez e reaproveita (antes era get_node_or_null por tick).
+	if _hull != null and is_instance_valid(_hull):
+		return _hull
+	_hull = controller._ship.get_node_or_null("Hull") if controller and controller._ship else null
+	return _hull
 
 
 func _steer_deadzone(v: float) -> float:
@@ -110,14 +95,14 @@ func tick(delta: float) -> void:
 			_was_stunned = false
 			_recovery_timer = control_recovery_time
 			# ao sair do stun, re-alinha casco ao horizonte suavemente
-			var hull: Node = c._ship.get_node_or_null("Hull") if c._ship else null
+			var hull: Node = _casco()
 			if hull and hull.has_method("disarm_drift"):
 				hull.call("disarm_drift")
 		if _recovery_timer > 0.0:
 			_recovery_timer = maxf(0.0, _recovery_timer - delta)
 		# Estabilizar/reset drift (L3 / Z).
 		if InputMap.has_action("stabilize") and Input.is_action_just_pressed("stabilize"):
-			var hull_s: Node = c._ship.get_node_or_null("Hull") if c._ship else null
+			var hull_s: Node = _casco()
 			if hull_s and hull_s.has_method("disarm_drift"):
 				hull_s.call("disarm_drift")
 		# Toque = 1 faixa. Segurar = movimento contínuo (sem pausas).
@@ -218,7 +203,12 @@ func tick(delta: float) -> void:
 	if control_recovery_time > 0.001:
 		recovery_blend = clampf(1.0 - _recovery_timer / control_recovery_time, 0.0, 1.0)
 	var recovery_scale := lerpf(recovery_input_scale_min, 1.0, recovery_blend)
-	c._maneuver_speed = maxf(c.speed, 0.1) * 2.0 * recovery_scale
+	# Manobra limitada a maneuver_speed_min_ratio..max_ratio do cruzeiro
+	# (antes era um 2.0 fixo, e os dois exports não faziam nada).
+	var cruise_ref: float = maxf(c.speed, 0.1)
+	c._maneuver_speed = maxf(
+		cruise_ref * maneuver_speed_min_ratio,
+		cruise_ref * maneuver_speed_max_ratio * recovery_scale)
 	if not stunned:
 		c._vel_x = 0.0
 		c._vel_y = 0.0
